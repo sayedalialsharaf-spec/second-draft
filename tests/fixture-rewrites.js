@@ -1,0 +1,81 @@
+// A small fixed config for rewriter.test.js, so editing rewrites.js can't break those tests.
+
+module.exports = function makeRewrites() {
+  return {
+    humanize: {
+      verbs: {
+        leverage: ["use"],
+        utilize: ["use"],
+        highlight: ["show", "point out"],
+        explore: ["look at"],
+        "align with": ["match"],
+        boast: ["have"],
+        "harness the power of": ["use"],
+        navigate: ["handle"],
+        facilitate: ["support"],
+        captivate: ["grip"],
+      },
+      nouns: { realm: ["area"], "game-changer": ["big change"], synergy: ["teamwork"] },
+      adjectives: {
+        innovative: ["new"],
+        crucial: ["important", "key"],
+        robust: ["strong"],
+        holistic: ["whole"],
+        valuable: ["useful"],
+        dynamic: ["active"],
+      },
+      fixed: {
+        seamlessly: ["smoothly"],
+        "due to the fact that": ["because"],
+        "a testament to": ["proof of"],
+        "cutting-edge": ["modern"],
+      },
+      starts: {
+        furthermore: ["", "also,"],
+        consequently: ["so", "as a result,"],
+        "in addition": ["", "also,"],
+      },
+      cutBeforeThat: ["it is important to note"],
+      cutSentences: ["i hope this helps"],
+      toBe: { "serve as": "", "play a key role in": "a big part of" },
+      directVerb: ["designed to"],
+      checkFirst: ["navigate"],
+      longSentence: 16,
+      variedEnough: 5,
+    },
+    paraphrase: {
+      verbs: {
+        choose: ["pick", "select"],
+        argue: ["claim"],
+        happen: ["occur"],
+        need: ["require"],
+        improve: ["boost"],
+      },
+      nouns: { problem: ["issue"], result: ["outcome"] },
+      adjectives: { big: ["large"], easy: ["simple"] },
+      fixed: { often: ["frequently"], "for example": ["for instance"] },
+      starts: { however: ["even so,"] },
+      checkFirst: [],
+      moveToEnd: ["because", "although", "when", "if"],
+      moveToStart: ["because", "although"],
+    },
+    grammar: {
+      irregular: {
+        show: ["shows", "showed", "shown", "showing"],
+        have: ["has", "had", "had", "having"],
+        choose: ["chooses", "chose", "chosen", "choosing"],
+        occur: ["occurs", "occurred", "occurred", "occurring"],
+      },
+      alsoNouns: ["leverage", "highlight", "need"],
+      needsDeterminer: ["result"],
+      notPassive: ["captivate"],
+      notBefore: { need: ["to"], boast: ["about"] },
+      onlyBefore: { argue: ["that"] },
+      needsObject: ["boost"],
+      shortAdjectives: ["new", "strong", "large"],
+      ungradable: ["key"],
+      attributiveOnly: ["whole"],
+      uncountable: ["teamwork"],
+    },
+  };
+};

@@ -1,0 +1,417 @@
+// Scoring logic. Every function here is pure: text and rules in, plain data out.
+// Word lists, weights and thresholds live in rules.js.
+
+const Detector = (() => {
+  // Stands in for ignored characters. It isn't a letter or a space, so nothing matches across it.
+  const MASK = "";
+  // Spaces, or a single line wrap. Never a blank line.
+  const SPACE = "(?:[^\\S\\n]+|[^\\S\\n]*\\n[^\\S\\n]*)";
+  const WORD_START = "(?<![\\p{L}\\p{M}\\p{N}_])";
+  const WORD_END = "(?![\\p{L}\\p{M}\\p{N}_])";
+  const WORD = /[\p{L}\p{M}\p{N}]+(?:(?:['’‑-]|(?<=\p{N})[.,](?=\p{N}))[\p{L}\p{M}\p{N}]+)*/gu;
+
+  // ---------- small helpers ----------
+
+  const countWords = (text) => (text.match(WORD) || []).length;
+  const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+  const round1 = (value) => Math.round(value * 10) / 10;
+  const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+
+  function standardDeviation(numbers) {
+    if (!numbers.length) return 0;
+    const mean = numbers.reduce((a, b) => a + b, 0) / numbers.length;
+    return Math.sqrt(numbers.reduce((sum, n) => sum + (n - mean) ** 2, 0) / numbers.length);
+  }
+
+  // ---------- preparing the text ----------
+
+  // Blanks out code and quotations, keeping the length so match positions still fit the original.
+  function maskIgnored(text) {
+    const hide = (part) => MASK.repeat(part.length);
+    // Keeps the full stop in "I left." so the sentence still ends there.
+    const hideQuote = (quote) =>
+      quote.replace(/^([\s\S]*?)([.!?]?)(.)$/u, (_, body, stop, close) => hide(body) + stop + hide(close));
+
+    const noBlankLine = "(?!\\n[^\\S\\n]*\\n)";
+    const opener = "(?<![\\p{L}\\p{N}])";
+    const closer = "(?![\\p{L}\\p{N}])";
+    const insideDouble = `(?=\\S)(?:${noBlankLine}[^"])+(?<=\\S)`;
+    // Single quotes may contain apostrophes, as in 'we don't know'.
+    const insideSingle = `(?=\\S)(?:${noBlankLine}[^'’]|(?<=\\p{L})['’](?=\\p{L}))+(?<=\\S)`;
+    // '90s and 'cause start with an apostrophe, not a quote mark.
+    const notElision = "(?!\\p{N}|(?:cause|em|til|tis|twas|bout|round)(?!\\p{L}))";
+
+    return text
+      .replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, hide)
+      .replace(/`[^`\n]+`/g, hide)
+      .replace(new RegExp(`“(?:${noBlankLine}[^“”])+”`, "gu"), hideQuote)
+      .replace(new RegExp(`${opener}"${insideDouble}"${closer}`, "gu"), hideQuote)
+      .replace(new RegExp(`${opener}‘${notElision}${insideSingle}’${closer}`, "giu"), hideQuote)
+      .replace(new RegExp(`${opener}'${notElision}${insideSingle}'${closer}`, "giu"), hideQuote);
+  }
+
+  // Returns [{ start, end, text, words, complete }]. "complete" means it ends in . ! ? or …
+  function splitSentences(text, abbreviations = []) {
+    const known = new Set(abbreviations.map((a) => a.toLowerCase()));
+    const sentences = [];
+    let from = 0;
+
+    const push = (end, complete) => {
+      const raw = text.slice(from, end);
+      // Skip spaces, list markers, heading marks and opening brackets.
+      const lead = raw.match(/^(?:\s|[-*•+#>–—_"“'‘([]|\d+[.)](?=\s))*/u)[0].length;
+      const body = raw.slice(lead).trimEnd();
+      const words = countWords(body);
+      if (words) sentences.push({ start: from + lead, end: from + lead + body.length, text: body, words, complete });
+      from = end;
+    };
+
+    for (const hit of text.matchAll(/([.!?…]+)([)\]"'”’*_]*)(?=\s|$)|\n/gu)) {
+      const end = hit.index + hit[0].length;
+      const next = text.slice(end, end + 80);
+
+      if (hit[0] === "\n") {
+        // A wrapped line carries on in lower case. Anything else is a new line of its own.
+        if (!/^[^\S\n]*\p{Ll}/u.test(next)) push(end, false);
+        continue;
+      }
+      if (hit[1] === "." && !hit[2]) {
+        const before = text.slice(Math.max(from, hit.index - 20), hit.index);
+        const token = (before.match(/[\p{L}.]+$/u) || [""])[0];
+        // J. or H.M.S.
+        const isInitial = /^(?:\p{L}\.)*\p{Lu}$/u.test(token) && token !== "I";
+        const isListNumber = /^\s*\d+$/.test(text.slice(from, hit.index));
+        if (known.has(token.toLowerCase()) || isInitial || isListNumber) continue;
+      }
+      // "Stop!" she said. / Wait… what?
+      const carriesOn = /^[^\S\n]+\p{Ll}/u.test(next);
+      if (carriesOn && (hit[2] || /…|\.{2,}/.test(hit[1]))) continue;
+      push(end, true);
+    }
+    push(text.length, false);
+    return sentences;
+  }
+
+  // ---------- word forms ----------
+
+  const addS = (word) => (/(?:s|x|z|ch|sh)$/.test(word) ? `${word}es` : `${word}s`);
+  const endsInConsonantY = (word) => /[^aeiou]y$/.test(word);
+
+  // delve -> delve, delves, delved, delving. Only the first word of an entry changes.
+  function verbForms(entry) {
+    const [first, ...rest] = entry.split(" ");
+    const formsOf = (verb) => {
+      const stem = verb.slice(0, -1);
+      if (endsInConsonantY(verb)) return [verb, `${stem}ies`, `${stem}ied`, `${verb}ing`];
+      if (verb.endsWith("e")) return [verb, `${verb}s`, `${verb}d`, `${stem}ing`];
+      const forms = [verb, addS(verb), `${verb}ed`, `${verb}ing`];
+      // plan -> planned, planning
+      if (/[^aeiou][aeiou][^aeiouwxy]$/.test(verb)) {
+        forms.push(`${verb}${verb.at(-1)}ed`, `${verb}${verb.at(-1)}ing`);
+      }
+      return forms;
+    };
+    const spellings = first.endsWith("ize") ? [first, first.replace(/ize$/, "ise")] : [first];
+    return spellings.flatMap(formsOf).map((form) => [form, ...rest].join(" "));
+  }
+
+  const nounForms = (noun) => [noun, endsInConsonantY(noun) ? `${noun.slice(0, -1)}ies` : addS(noun)];
+
+  function adjectiveForms(adjective) {
+    if (/ic$/.test(adjective)) return [adjective, `${adjective}ally`];
+    if (/[^aeiou]le$/.test(adjective)) return [adjective, adjective.replace(/e$/, "y")];
+    if (/y$/.test(adjective)) return [adjective, adjective.replace(/y$/, "ily")];
+    return [adjective, `${adjective}ly`];
+  }
+
+  // ---------- matching ----------
+
+  // Turns a plain phrase into a pattern: any spacing, either apostrophe, hyphen or space.
+  function toPattern(phrase) {
+    return phrase
+      .trim()
+      .split(/\s+/)
+      .map((word) =>
+        escapeRegex(word)
+          .replace(/['’]/g, "['’]")
+          .replace(/-/g, () => `(?:[\\-‑]|${SPACE})`)
+      )
+      .join(SPACE);
+  }
+
+  function wholeWords(patterns, flags = "giu") {
+    const longestFirst = [...patterns].sort((a, b) => b.length - a.length);
+    return new RegExp(`${WORD_START}(?:${longestFirst.join("|")})${WORD_END}`, flags);
+  }
+
+  function findAll(text, regex, reason) {
+    return [...text.matchAll(regex)].map((m) => ({ start: m.index, end: m.index + m[0].length, reason }));
+  }
+
+  const longestWord = (text) =>
+    (text.toLowerCase().match(/\p{L}+/gu) || [""]).reduce((a, b) => (b.length > a.length ? b : a));
+
+  // Finds any form of one entry from rules.js, and adds its plainer options.
+  function findEntry({ masked, lower }, rules, { entry, forms, reason, prefix = "" }) {
+    // The full search is slow, so leave out forms whose longest word isn't in the text.
+    const possible = forms.filter((form) => lower.includes(longestWord(form)));
+    if (!possible.length) return [];
+    // Object.hasOwn stops a word like "constructor" from finding JavaScript's built-in one.
+    const options = Object.hasOwn(rules.suggestions || {}, entry) ? rules.suggestions[entry] : [];
+    const regex = wholeWords(possible.map((form) => prefix + toPattern(form)));
+    return findAll(masked, regex, reason).map((match) => ({ ...match, options }));
+  }
+
+  // Where matches overlap, keeps the longest. Returns them in reading order.
+  function dropOverlaps(matches) {
+    const kept = [];
+    const longestFirst = [...matches].sort((a, b) => b.end - b.start - (a.end - a.start) || a.start - b.start);
+    for (const match of longestFirst) {
+      if (!kept.some((k) => match.start < k.end && k.start < match.end)) kept.push(match);
+    }
+    return kept.sort((a, b) => a.start - b.start);
+  }
+
+  // ---------- one finder per signal ----------
+
+  function findBannedWords(context, rules) {
+    const { verbs = [], nouns = [], adjectives = [], fixed = [] } = rules.bannedWords;
+    const groups = [
+      [verbs, verbForms],
+      [nouns, nounForms],
+      [adjectives, adjectiveForms],
+      [fixed, (word) => [word]],
+    ];
+    return groups.flatMap(([entries, formsOf]) =>
+      entries.flatMap((entry) => {
+        const reason = `“${entry}” is on the list of words AI tools overuse.`;
+        return findEntry(context, rules, { entry, forms: formsOf(entry), reason });
+      })
+    );
+  }
+
+  function findPhrases(context, rules) {
+    return rules.phrases.flatMap((entry) => {
+      const forms = [entry];
+      if (/^it is /i.test(entry)) forms.push(entry.replace(/^it is /i, "it's "));
+      return findEntry(context, rules, { entry, forms, reason: `“${entry}” is a stock phrase. Try cutting it.` });
+    });
+  }
+
+  const CONTRASTS = (() => {
+    // Up to `max` characters in the same sentence.
+    const gap = (max) => `(?:(?!\\n[^\\S\\n]*\\n)[^.!?]){1,${max}}?`;
+    const be = "(?:(?:it|this|that|he|she)(?:['’]s|\\s+is)|(?:they|we|you)(?:['’]re|\\s+are))";
+    const beNot = `(?:${be}\\s+not|(?:it|this|that|he|she)\\s+isn['’]t|(?:they|we|you)\\s+aren['’]t)`;
+    return [
+      ["not only … but also", `not\\s+only${WORD_END}${gap(160)}${WORD_START}but(?:\\s+[\\p{L}'’]+){0,3}?\\s+also`],
+      ["it's not X, it's Y", `${beNot}${WORD_END}${gap(160)}(?:[,;:—–]|\\s-)\\s*${be}`],
+      ["not just X, but Y", `not\\s+(?:just|merely|simply)${WORD_END}${gap(80)}${WORD_START}but`],
+    ].map(([name, pattern]) => [name, new RegExp(`${WORD_START}${pattern}${WORD_END}`, "giu")]);
+  })();
+
+  function findContrasts({ masked }) {
+    return CONTRASTS.flatMap(([name, regex]) =>
+      findAll(masked, regex, `This follows the “${name}” pattern. Try just making the point.`)
+    );
+  }
+
+  function findTransitions({ sentences }, rules) {
+    if (!rules.transitions.length) return [];
+    const regex = wholeWords(rules.transitions.map(toPattern), "iu");
+    return sentences.flatMap(({ start, text }) => {
+      const hit = text.match(regex);
+      if (!hit || hit.index !== 0) return [];
+      const reason = "A formulaic way to start a sentence. It often reads fine without it.";
+      return [{ start, end: start + hit[0].length, reason }];
+    });
+  }
+
+  function findDashes({ masked }) {
+    return [
+      ...findAll(masked, /—/g, "An em dash. AI tools use dashes a lot, so any dash adds points."),
+      ...findAll(masked, /–/g, "An en dash. AI tools use dashes a lot, so any dash adds points."),
+    ];
+  }
+
+  function findThrees({ masked }) {
+    const word = "\\p{L}[\\p{L}\\p{M}\\p{N}'’\\u2011\\-]*";
+    // Finds ", middle item, and ". The items on each side are worked out from there.
+    const middle = new RegExp(
+      `,\\s+(?!(?:and|or|but|so|which|who)\\s)((?:${word}\\s+){0,2}${word}),\\s+(?:and|or)\\s+(?=\\p{L})`,
+      "giu"
+    );
+    return [...masked.matchAll(middle)].flatMap((hit) => {
+      const size = countWords(hit[1]);
+      const before = masked.slice(Math.max(0, hit.index - 160), hit.index);
+      const firstPart = before.match(/[^.,;:!?()\n—–]*$/u)[0];
+      const firstWords = [...firstPart.matchAll(WORD)];
+      if (!firstWords.length) return [];
+
+      // A short item with a comma in front of it means the list has four or more items.
+      const charBefore = before[before.length - firstPart.length - 1];
+      if (charBefore === "," && firstWords.length <= 3) return [];
+
+      const firstWord = firstWords[firstWords.length - Math.min(size, firstWords.length)];
+      const start = hit.index - firstPart.length + firstWord.index;
+      const lastStart = hit.index + hit[0].length;
+      const last = masked
+        .slice(lastStart, lastStart + 160)
+        .match(new RegExp(`^${word}(?:[^\\S\\n]+${word}){0,${size - 1}}`, "u"))[0]
+        // The item's length is a guess, so don't let it stop on a small word.
+        .replace(/(?:\s+(?:the|a|an|of|to|in|on|for|with|and|or))+$/i, "");
+      const reason = "One of many three-item lists. Try two items, or just the best one.";
+      return [{ start, end: lastStart + last.length, reason }];
+    });
+  }
+
+  function findWeakVerbs(context, rules) {
+    const { verbs = [], afterToBe = [] } = rules.weakVerbs;
+    const toBe = `(?:is|are|was|were|be|been|being)${SPACE}`;
+    return [
+      ...verbs.flatMap((entry) => {
+        const reason = `“${entry}” is weak here. Try a more direct verb.`;
+        return findEntry(context, rules, { entry, forms: verbForms(entry), reason });
+      }),
+      ...afterToBe.flatMap((entry) => {
+        const reason = `“${entry}” is weak here. Say what it does instead.`;
+        return findEntry(context, rules, { entry, forms: [entry], reason, prefix: toBe });
+      }),
+    ];
+  }
+
+  function findTitleBullets({ masked }) {
+    const indent = "(?<=^[^\\S\\n]*)";
+    const marker = "(?:[\\-*•+–]|\\d+[.)])[^\\S\\n]+";
+    const boldTitle = `${indent}(?:${marker})?\\*\\*[^*\\n]{1,60}?(?::\\*\\*|\\*\\*:)(?=[^\\S\\n]*\\S)`;
+    const plainTitle = `${indent}${marker}\\p{Lu}[^\\s:]*(?:[^\\S\\n]+[^\\s:]+){0,4}:(?=[^\\S\\n]+\\S)`;
+    const reason = "One of several “Title: text” lines. Try plain sentences.";
+    return [boldTitle, plainTitle].flatMap((pattern) => findAll(masked, new RegExp(pattern, "gmu"), reason));
+  }
+
+  // ---------- scoring ----------
+
+  // Turns a finder into a signal scored on matches per 100 words,
+  // so a longer text isn't punished for its length.
+  const byDensity = (find) => (context, rules, max, tuning) => {
+    const { fullAt, floor = 0, minCount = 1, minDensity = 0 } = tuning;
+    const matches = dropOverlaps(find(context, rules));
+    const count = matches.length;
+    const perHundred = (count / context.densityWords) * 100;
+
+    if (!count) return { points: 0, matches: [], detail: "None found." };
+    if (count < minCount || perHundred < minDensity) {
+      return { points: 0, matches: [], detail: `${count} found, which isn't enough to count.` };
+    }
+    return {
+      points: max * clamp(Math.max(floor, perHundred / fullAt), 0, 1),
+      matches,
+      detail: `${count} found, or ${round1(perHundred)} per 100 words.`,
+    };
+  };
+
+  function scoreBurstiness({ sentences }, rules, max, { fullAtStdDev, zeroAtStdDev, minSentences }) {
+    // Headings and list fragments would make the rhythm look more varied than it is.
+    const lengths = sentences.filter((s) => s.complete).map((s) => s.words);
+    if (lengths.length < minSentences) {
+      const detail = `Needs at least ${minSentences} full sentences. This text has ${lengths.length}.`;
+      return { points: 0, matches: [], detail };
+    }
+    const deviation = standardDeviation(lengths);
+    return {
+      points: max * clamp((zeroAtStdDev - deviation) / (zeroAtStdDev - fullAtStdDev), 0, 1),
+      matches: [],
+      detail: `Standard deviation is ${round1(deviation)} words. Below ${zeroAtStdDev} adds points.`,
+      lengths,
+      tip: "Try mixing short and long sentences.",
+    };
+  }
+
+  function scoreContractions({ masked, scoredWords }, rules, max, { minWords, enoughAt }) {
+    if (scoredWords < minWords) {
+      return { points: 0, matches: [], detail: `Only checked in texts of ${minWords} words or more.` };
+    }
+    const owners = rules.contractionWords.map(toPattern).join("|") || "(?!)";
+    const contraction = `\\p{L}+(?:n['’]t|['’](?:re|ve|ll|m|d))|(?:${owners})['’]s`;
+    const count = [...masked.matchAll(wholeWords([contraction]))].length;
+    return {
+      points: max * clamp(1 - ((count / scoredWords) * 100) / enoughAt, 0, 1),
+      matches: [],
+      detail: `${count} found in ${scoredWords} words. Fewer than ${enoughAt} per 100 words adds points.`,
+      tip: "This is normal in formal writing, so don't add contractions just to lower the score.",
+    };
+  }
+
+  const SIGNALS = [
+    ["bannedWords", "Overused AI words", byDensity(findBannedWords)],
+    ["phrases", "Stock phrases", byDensity(findPhrases)],
+    ["burstiness", "Similar sentence lengths", scoreBurstiness],
+    ["dashes", "Em and en dashes", byDensity(findDashes)],
+    ["transitions", "Formulaic transitions", byDensity(findTransitions)],
+    ["contrast", "Contrast tricks", byDensity(findContrasts)],
+    ["ruleOfThree", "Rule of three", byDensity(findThrees)],
+    ["weakVerbs", "Weak verbs", byDensity(findWeakVerbs)],
+    ["contractions", "Few contractions", scoreContractions],
+    ["boldBullets", "Title bullets", byDensity(findTitleBullets)],
+  ];
+
+  function verdictFor(score, verdicts) {
+    return verdicts.filter((verdict) => score >= verdict.from).at(-1);
+  }
+
+  function analyze(text, rules) {
+    const masked = maskIgnored(text);
+    const scoredWords = countWords(masked);
+    const context = {
+      masked,
+      lower: masked.toLowerCase(),
+      scoredWords,
+      densityWords: Math.max(scoredWords, rules.shortTextWords),
+      sentences: splitSentences(masked, rules.abbreviations),
+    };
+
+    const signals = SIGNALS.map(([id, label, scoreSignal]) => {
+      const max = rules.weights[id];
+      if (!max) return { id, label, max: 0, points: 0, matches: [], detail: "Switched off.", tip: "", lengths: [] };
+      const { points, matches, detail, tip = "", lengths = [] } = scoreSignal(context, rules, max, rules.tuning[id]);
+      return {
+        id,
+        label,
+        max,
+        points: round1(points),
+        matches: matches.map((m) => ({ options: [], ...m, category: id, label, text: text.slice(m.start, m.end) })),
+        detail,
+        tip: round1(points) > 0 ? tip : "",
+        lengths,
+      };
+    });
+
+    const score = clamp(Math.round(signals.reduce((sum, s) => sum + s.points, 0)), 0, 100);
+    return {
+      score,
+      verdict: verdictFor(score, rules.verdicts),
+      tooShort: scoredWords < rules.shortTextWords,
+      totalWords: countWords(text),
+      scoredWords,
+      signals,
+      matches: signals.flatMap((s) => s.matches).sort((a, b) => a.start - b.start),
+    };
+  }
+
+  // Cuts the text wherever a match starts or ends, so overlapping highlights can be drawn.
+  // Each piece lists the matches that cover it, shortest first.
+  function buildSegments(text, matches) {
+    const edges = matches.flatMap((m) => [m.start, m.end]);
+    const cuts = [...new Set([0, text.length, ...edges])].sort((a, b) => a - b);
+    return cuts.slice(1).map((end, i) => ({
+      text: text.slice(cuts[i], end),
+      matches: matches
+        .filter((m) => m.start <= cuts[i] && m.end >= end)
+        .sort((a, b) => a.end - a.start - (b.end - b.start)),
+    }));
+  }
+
+  return { analyze, buildSegments, countWords, maskIgnored, splitSentences, standardDeviation, verdictFor };
+})();
+
+if (typeof module !== "undefined") module.exports = Detector;

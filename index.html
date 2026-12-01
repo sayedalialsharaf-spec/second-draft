@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Second Draft</title>
+  <meta name="description" content="Check your writing for patterns that sound like AI, make it sound more natural, or say it another way. Free, private and all in your browser.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M3 19 29 13v9L3 28z' fill='%23ffd92e'/%3E%3Cpath d='M9 24 22 5l5 4-13 18-6 2z' fill='%231d4cc2'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script>
+    // Set the theme before anything is drawn, so the page doesn't flash.
+    try {
+      const saved = localStorage.getItem("theme");
+      if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
+    } catch {}
+  </script>
+</head>
+<body data-tool="check">
+  <header class="top">
+    <a class="brand" href="#check">Second Draft</a>
+    <nav class="tools" aria-label="Tools">
+      <a href="#check" data-tool="check">Check</a>
+      <a href="#humanize" data-tool="humanize">Humanize</a>
+      <a href="#paraphrase" data-tool="paraphrase">Paraphrase</a>
+    </nav>
+    <button type="button" id="theme" class="quiet">Dark mode</button>
+  </header>
+
+  <main>
+    <div class="intro">
+      <h1 id="heading">Does your writing sound like AI?</h1>
+      <p id="lead" class="lead"></p>
+    </div>
+
+    <section class="sheet" aria-label="Your text">
+      <div id="toolbar" class="toolbar">
+        <input type="file" id="file" accept=".docx,.txt,.md" hidden>
+        <button type="button" id="add" class="quiet">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11 2H5v16h10V6zM11 2v4h4M10 9v6M7 12h6"/></svg>
+          Add document
+        </button>
+        <button type="button" id="sample" class="quiet">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h8"/></svg>
+          Try sample
+        </button>
+        <button type="button" id="clear" class="quiet">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>
+          Clear
+        </button>
+      </div>
+      <div id="samples" class="toolbar" hidden>
+        <button type="button" data-source="ai" aria-pressed="false">AI-sounding sample</button>
+        <button type="button" data-source="human" aria-pressed="false">Human-sounding sample</button>
+        <button type="button" data-source="mine" class="quiet">Back to my text</button>
+      </div>
+
+      <textarea id="input" class="page" spellcheck="true" aria-label="Your text"
+        placeholder="Paste your essay, cover letter or assignment here, or add a .docx, .txt or .md file. You can also drag a file onto this page."></textarea>
+      <div id="output" class="page" tabindex="0" role="region" aria-label="Your text with highlights" hidden></div>
+
+      <p id="hint" class="hint" hidden></p>
+      <div class="status">
+        <p id="message" role="status"></p>
+        <button type="button" id="undo" class="quiet" hidden>Undo</button>
+      </div>
+
+      <div class="bar">
+        <div class="count-row">
+          <p id="count" class="count">0 words</p>
+          <button type="button" id="copy" class="quiet" hidden>Copy text</button>
+          <span id="copyStatus" class="visually-hidden" role="status"></span>
+        </div>
+        <div class="actions">
+          <button type="button" id="edit" class="quiet" hidden>Edit text</button>
+          <button type="button" id="use" class="primary" hidden>Use this version</button>
+          <button type="button" id="run" class="primary" title="Or press Ctrl+Enter">Check</button>
+        </div>
+      </div>
+    </section>
+
+    <p class="note">
+      <strong>This is a rule-based tool, not a real detector like Turnitin or GPTZero.</strong>
+      It looks for common patterns and can't tell who wrote something. Real detectors are unreliable too:
+      they flag human writing and miss AI writing. Your text stays on this device.
+    </p>
+
+    <section class="panel" aria-label="Results">
+      <div id="idle" class="idle"></div>
+
+      <div id="checkPanel" hidden>
+        <div aria-live="polite">
+          <p id="verdict" class="verdict"></p>
+          <p class="score">AI-likeness: <strong id="score"></strong> out of 100</p>
+          <p id="change" hidden></p>
+          <p id="short" class="warning" hidden>Too short to judge well</p>
+          <p id="stale" class="warning" hidden>You've changed the text. Click Check to update the score.</p>
+          <p id="ignored" class="muted" hidden></p>
+        </div>
+        <div id="checkRuler" class="ruler"></div>
+        <ul id="signals" class="rows"></ul>
+      </div>
+
+      <div id="rewritePanel" hidden>
+        <div aria-live="polite">
+          <p id="changeCount" class="verdict"></p>
+          <p id="changeNote" class="muted" hidden></p>
+          <p class="score">AI-likeness: <strong id="scoreNow"></strong> out of 100, was <span id="scoreBefore"></span></p>
+          <p id="rewriteShort" class="warning" hidden>Too short to judge well</p>
+        </div>
+        <div id="rewriteRuler" class="ruler"></div>
+        <p class="key"><span class="key-now">Now</span><span class="key-before">Before</span></p>
+
+        <div id="humanizeOptions" class="options">
+          <label class="tick"><input type="checkbox" id="contractions"> Use contractions</label>
+          <p class="muted">This sounds less formal, so leave it off for formal essays.</p>
+        </div>
+        <fieldset id="paraphraseOptions" class="options">
+          <legend>How much to change</legend>
+          <div class="choices">
+            <label><input type="radio" name="strength" value="1"><span>Light</span></label>
+            <label><input type="radio" name="strength" value="2" checked><span>Medium</span></label>
+            <label><input type="radio" name="strength" value="3"><span>Strong</span></label>
+          </div>
+          <button type="button" id="another" class="quiet">Try another version</button>
+        </fieldset>
+
+        <ul id="kinds" class="rows"></ul>
+        <div class="left">
+          <h2>Still flagged</h2>
+          <p id="leftText"></p>
+        </div>
+        <p id="toolNote" class="tool-note"></p>
+      </div>
+    </section>
+  </main>
+
+  <div id="tip" class="tip" role="tooltip" hidden></div>
+  <div id="card" class="card" role="dialog" aria-label="Choose the wording" hidden></div>
+
+  <script src="rules.js"></script>
+  <script src="rewrites.js"></script>
+  <script src="samples.js"></script>
+  <script src="detector.js"></script>
+  <script src="rewriter.js"></script>
+  <script src="docreader.js"></script>
+  <script src="ui.js"></script>
+  <script src="check-view.js"></script>
+  <script src="rewrite-view.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
