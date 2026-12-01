@@ -56,11 +56,12 @@ test("every word in the grammar lists matches a real entry or option", () => {
   const forEntries = [
     ...grammar.alsoNouns, ...grammar.needsDeterminer, ...(grammar.notPassive || ["(missing list)"]),
     ...Object.keys(grammar.notBefore), ...Object.keys(grammar.onlyBefore), ...Object.keys(grammar.notNear),
+    ...Object.keys(grammar.onlyNear), ...Object.keys(grammar.notAfter),
   ];
   for (const word of forEntries) assert.ok(entries.has(word), `"${word}" isn't an entry`);
   const forOptions = [
     ...grammar.needsObject, ...grammar.shortAdjectives, ...grammar.ungradable,
-    ...grammar.attributiveOnly, ...grammar.uncountable,
+    ...grammar.attributiveOnly, ...grammar.uncountable, ...grammar.notAfterArticle, ...(grammar.countable || ["(missing list)"]),
   ];
   for (const word of forOptions) assert.ok(options.has(word), `"${word}" isn't an option`);
   const known = new Set([...entries, ...keys([humanize.starts])]);
@@ -129,4 +130,90 @@ test("the paraphraser finds plenty to change in the AI sample", () => {
 
 test("'it is important to' keeps its wording when paraphrasing", () => {
   assert.equal(paraphrased("It is important to sleep."), "It is important to sleep.");
+});
+
+// ---------- realistic AI-style writing ----------
+
+const AI_TEXTS = require("./ai-texts.js");
+
+for (const [name, text] of Object.entries(AI_TEXTS)) {
+  const edits = () => Rewriter.humanize(text, REWRITES, { abbreviations }).filter((edit) => edit.choice >= 0);
+
+  test(`the humanizer makes plenty of changes to the ${name}`, () => {
+    const perHundred = (edits().length / Detector.countWords(text)) * 100;
+    assert.ok(perHundred >= 6, `only ${perHundred.toFixed(1)} changes per 100 words`);
+  });
+
+  test(`the humanizer changes most sentences in the ${name}`, () => {
+    const sentences = Detector.splitSentences(text, abbreviations).filter((s) => s.complete);
+    const changed = sentences.filter((s) => edits().some((e) => e.start < s.end && e.end > s.start));
+    assert.ok(changed.length / sentences.length >= 0.7, `only ${changed.length} of ${sentences.length}`);
+  });
+
+  test(`the humanizer keeps the numbers in the ${name}, and has nothing more to change on a second pass`, () => {
+    const once = humanized(text);
+    assert.deepEqual(once.match(/\d+/g), text.match(/\d+/g));
+    assert.equal(humanized(once), once);
+  });
+}
+
+// ---------- words with more than one meaning ----------
+
+for (const text of [
+  "The results in Table 1 are clear.",
+  "I have had the opportunity to work abroad.",
+  "We met virtually.",
+  "She gave an objective view.",
+  "From the perspective of the teacher, it failed.",
+  "The letter was addressed to me.",
+  "He addressed the crowd.",
+  "The company employed ten workers.",
+  "The large amounts of data were lost.",
+  "They established that it works.",
+  "This represents a major company.",
+  "I want to fulfill my dream.",
+  "The key opened the door.",
+  "She identifies as French.",
+  "Essential oils smell nice.",
+]) {
+  test(`the humanizer leaves this alone: ${text}`, () => assert.equal(humanized(text), text));
+}
+
+for (const [before, after] of [
+  ["Smoking can result in illness.", "Smoking can lead to illness."],
+  ["It is virtually impossible.", "It is almost impossible."],
+  ["I had the opportunity to travel.", "I got to travel."],
+  ["Their objectives are clear.", "Their goals are clear."],
+  ["We must address the problem.", "We must deal with the problem."],
+  ["The author employs humor.", "The author uses humor."],
+  ["They use large amounts of data.", "They use a lot of data."],
+  ["A number of the students left.", "Several of the students left."],
+  ["A number of students left.", "Several students left."],
+  ["The majority of the class left.", "Most of the class left."],
+  ["It offers considerable flexibility.", "It offers a lot of flexibility."],
+  ["It was a considerable cost.", "It was a big cost."],
+  ["We made significant progress.", "We made real progress."],
+  ["It is a significant cost.", "It is a big cost."],
+  ["There are significant differences.", "There are big differences."],
+  ["The results are significant.", "The results are important."],
+  ["Costs are significantly higher.", "Costs are much higher."],
+  ["Sales rose significantly.", "Sales rose greatly."],
+  ["She has extensive experience.", "She has a lot of experience."],
+  ["It has an extensive network.", "It has a broad network."],
+  ["As a result, many individuals left.", "So, many people left."],
+  ["As a result, we left.", "So we left."],
+]) {
+  test(`the humanizer gets this right: ${before}`, () => assert.equal(humanized(before), after));
+}
+
+test("humanizing never raises the score when the two versions are compared fairly", () => {
+  const paragraph =
+    "Social media has become an integral part of modern life, shaping the way people communicate, learn, and form " +
+    "relationships. While these platforms offer numerous benefits, they also present significant challenges that " +
+    "cannot be overlooked. Understanding both sides of this issue is essential for developing a balanced perspective. " +
+    "Ultimately, social media is a powerful tool that can be both beneficial and harmful depending on how it is used.";
+  for (const text of [paragraph, SAMPLES.ai, SAMPLES.human, ...Object.values(AI_TEXTS)]) {
+    const fair = Detector.compare(Detector.analyze(text, RULES), Detector.analyze(humanized(text), RULES));
+    assert.ok(fair.after <= fair.before, `${fair.before} to ${fair.after}: ${text.slice(0, 50)}`);
+  }
 });

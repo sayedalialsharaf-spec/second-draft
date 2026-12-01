@@ -19,13 +19,13 @@
     humanize: {
       action: "Humanize",
       heading: "Make your draft sound more natural",
-      lead: "Replace stiff words, cut filler and tidy up dashes. You choose which changes to keep.",
+      lead: "Replace stiff words, shorten long phrases and fix sentences that sound like AI. You choose which changes to keep.",
       start: "Add your text, then click Humanize.",
       note: "Only the wording changes. It doesn't add ideas, and it can't tell you what a real detector will say. Follow your school's rules on using AI.",
       examples: [
-        "Furthermore, it serves as a crucial step.",
-        "We utilized innovative methods in order to win.",
-        "He had one goal — to finish.",
+        "Individuals often encounter significant challenges.",
+        "Although the task was hard, we had the opportunity to learn.",
+        "The app can sort all of your photos, making it easier to find them.",
       ],
       rewrite: (text) => Rewriter.humanize(text, REWRITES),
     },
@@ -48,7 +48,7 @@
   let source = "mine"; // "mine", or a sample: "ai" or "human". Samples never go in your text box.
   let showing = "edit"; // "edit" or "result"
   let checkedText = null; // Your text, if the check results are for it.
-  let lastCheck = null; // { text, score, found }, used to show what changed.
+  let lastCheck = null; // { text, result }, used to show what changed.
   let beforeReplace = null; // { text, edits }, used by Undo.
   let uncopiedEdits = false; // Typing that would be lost if the page closed.
   let latestFile = 0; // Goes up for each new file, so an older one can't finish late.
@@ -172,12 +172,11 @@
       RewriteView.show(tool, text);
     } else {
       RewriteView.closeCard();
-      const { score, matches, ...rest } = Detector.analyze(text, RULES);
-      CheckView.show(text, { score, matches, ...rest });
+      const result = Detector.analyze(text, RULES);
+      CheckView.show(text, result);
       if (!isSample()) {
-        const thisCheck = { text, score, found: matches.length };
-        if (lastCheck && lastCheck.text !== text) CheckView.drawChange(lastCheck, thisCheck);
-        lastCheck = thisCheck;
+        if (lastCheck && lastCheck.text !== text) CheckView.drawChange(lastCheck.result, result);
+        lastCheck = { text, result };
         checkedText = text;
       }
     }
@@ -333,11 +332,11 @@
   // Replaces your text with the rewritten version, then checks it.
   $("use").addEventListener("click", () => {
     const original = input.value;
-    const { score, matches } = RewriteView.before();
+    const before = RewriteView.before();
     latestFile++;
     replaceText(RewriteView.result(), "Your text now has these changes.", "Undo changes");
     uncopiedEdits = true;
-    lastCheck = { text: original, score, found: matches.length };
+    lastCheck = { text: original, result: before };
     tool = "check";
     window.location.hash = "check";
     run();

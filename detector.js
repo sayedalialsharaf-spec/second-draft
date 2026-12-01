@@ -315,7 +315,7 @@ const Detector = (() => {
     const lengths = sentences.filter((s) => s.complete).map((s) => s.words);
     if (lengths.length < minSentences) {
       const detail = `Needs at least ${minSentences} full sentences. This text has ${lengths.length}.`;
-      return { points: 0, matches: [], detail };
+      return { points: 0, matches: [], detail, measured: false };
     }
     const deviation = standardDeviation(lengths);
     return {
@@ -329,7 +329,7 @@ const Detector = (() => {
 
   function scoreContractions({ masked, scoredWords }, rules, max, { minWords, enoughAt }) {
     if (scoredWords < minWords) {
-      return { points: 0, matches: [], detail: `Only checked in texts of ${minWords} words or more.` };
+      return { points: 0, matches: [], detail: `Only checked in texts of ${minWords} words or more.`, measured: false };
     }
     const owners = rules.contractionWords.map(toPattern).join("|") || "(?!)";
     const contraction = `\\p{L}+(?:n['’]t|['’](?:re|ve|ll|m|d))|(?:${owners})['’]s`;
@@ -359,6 +359,21 @@ const Detector = (() => {
     return verdicts.filter((verdict) => score >= verdict.from).at(-1);
   }
 
+  const totalScore = (signals) => clamp(Math.round(signals.reduce((sum, s) => sum + s.points, 0)), 0, 100);
+
+  // Compares two results using only the signals that could be measured in both. Otherwise, splitting
+  // one sentence could raise the score just by making the text long enough for another signal.
+  // "skipped" lists the signals this leaves out, if they added any points.
+  function compare(before, after) {
+    const pairs = before.signals.map((signal, i) => [signal, after.signals[i]]);
+    const fair = pairs.filter(([a, b]) => a.measured === b.measured);
+    return {
+      before: totalScore(fair.map(([a]) => a)),
+      after: totalScore(fair.map(([, b]) => b)),
+      skipped: pairs.filter(([a, b]) => a.measured !== b.measured && a.points + b.points > 0).map(([a]) => a.label),
+    };
+  }
+
   function analyze(text, rules) {
     const masked = maskIgnored(text);
     const scoredWords = countWords(masked);
@@ -372,8 +387,8 @@ const Detector = (() => {
 
     const signals = SIGNALS.map(([id, label, scoreSignal]) => {
       const max = rules.weights[id];
-      if (!max) return { id, label, max: 0, points: 0, matches: [], detail: "Switched off.", tip: "", lengths: [] };
-      const { points, matches, detail, tip = "", lengths = [] } = scoreSignal(context, rules, max, rules.tuning[id]);
+      if (!max) return { id, label, max: 0, points: 0, matches: [], detail: "Switched off.", tip: "", lengths: [], measured: true };
+      const { points, matches, detail, tip = "", lengths = [], measured = true } = scoreSignal(context, rules, max, rules.tuning[id]);
       return {
         id,
         label,
@@ -383,10 +398,11 @@ const Detector = (() => {
         detail,
         tip: round1(points) > 0 ? tip : "",
         lengths,
+        measured,
       };
     });
 
-    const score = clamp(Math.round(signals.reduce((sum, s) => sum + s.points, 0)), 0, 100);
+    const score = totalScore(signals);
     return {
       score,
       verdict: verdictFor(score, rules.verdicts),
@@ -411,7 +427,7 @@ const Detector = (() => {
     }));
   }
 
-  return { analyze, buildSegments, countWords, maskIgnored, splitSentences, standardDeviation, verdictFor };
+  return { analyze, buildSegments, compare, countWords, maskIgnored, splitSentences, standardDeviation, verdictFor };
 })();
 
 if (typeof module !== "undefined") module.exports = Detector;

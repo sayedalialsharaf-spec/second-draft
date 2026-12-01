@@ -30,7 +30,11 @@ const Rewriter = ((Detector) => {
   const MODALS = set(
     "can could will would shall should may might must cannot can't couldn't won't wouldn't shouldn't to i'll we'll they'll you'll it'll"
   );
-  const VERB_BEFORE = new Set([...MODALS, ...DO, ...set("i you we they please let's")]);
+  const VERB_BEFORE = new Set([
+    ...MODALS,
+    ...DO,
+    ...set("i you we they please let's often always never usually sometimes rarely frequently"),
+  ]);
   const AFTER_PARTICIPLE = set("by in during within above below here throughout");
   const QUESTION_WORDS = set("how why what that when where");
   const SKIPPED_ADVERBS = set("also often always never sometimes usually still both all now then just even already not");
@@ -58,6 +62,7 @@ const Rewriter = ((Detector) => {
 
   // ---------- small helpers ----------
 
+  const isI = (word) => /^i(?:$|')/.test(word);
   const upperFirst = (text) => text.replace(/^([^\p{L}\p{N}]*)(\p{L})/u, (_, lead, letter) => lead + letter.toUpperCase());
   const lowerFirst = (text) =>
     /^I(?:$|[\s'’])/.test(text) ? text : text.replace(/^\p{L}/u, (letter) => letter.toLowerCase());
@@ -227,12 +232,16 @@ const Rewriter = ((Detector) => {
     });
   }
 
+  const isPlural = (word) => /[^sui]s$/.test(word) || ["people", "children", "men", "women"].includes(word);
+
   function adjectiveOptions(doc, item, first, last, grammar) {
     const previous = doc.before(first);
     const next = doc.after(last);
     // "the dynamic between them" is a noun.
     if (ARTICLES.has(previous) && (next === "" || NOUN_USE_AFTER.has(next))) return [];
     return item.options.filter((words) => {
+      if (ARTICLES.has(previous) && grammar.notAfterArticle.includes(words)) return false; // "an enough"
+      if (grammar.countable.includes(words) && !["a", "an"].includes(previous) && !isPlural(next)) return false; // "big progress"
       if (DEGREE.has(previous) && grammar.ungradable.includes(words)) return false; // "very key"
       if (["more", "most"].includes(previous) && grammar.shortAdjectives.includes(words)) return false; // "more strong"
       if (grammar.attributiveOnly.includes(words) && (next === "" || FUNCTION_WORDS.has(next))) return false; // "is whole"
@@ -274,14 +283,18 @@ const Rewriter = ((Detector) => {
     const { tokens, text } = doc;
     const last = first + item.words.length - 1;
     const next = doc.after(last);
-    // A capital in the middle of a sentence is usually a name.
-    if (startsUpper(tokens[first].text) && !tokens[first].first) return null;
+    // A capital in the middle of a sentence is usually a name, except for "I".
+    if (startsUpper(tokens[first].text) && !tokens[first].first && !isI(tokens[first].norm)) return null;
+    // "individuals' rights"
+    if (/['’]/.test(doc.masked[tokens[last].end] || "")) return null;
 
     const listed = (list) => (Object.hasOwn(list || {}, item.entry) ? list[item.entry] : null);
     if (listed(grammar.notBefore)?.includes(next)) return null;
     if (listed(grammar.onlyBefore) && !listed(grammar.onlyBefore).includes(next)) return null;
-    const nearby = tokens.slice(last + 1, last + 4).map((token) => token.norm);
-    if (listed(grammar.notNear)?.some((word) => nearby.includes(word))) return null;
+    if (listed(grammar.notAfter)?.includes(doc.before(first))) return null;
+    const nearby = tokens.slice(last + 1, last + 5).map((token) => token.norm);
+    if (listed(grammar.notNear)?.some((word) => nearby.slice(0, 3).includes(word))) return null;
+    if (listed(grammar.onlyNear) && !listed(grammar.onlyNear).some((word) => nearby.includes(word))) return null;
 
     let options = OPTIONS_FOR[item.type](doc, item, first, last, grammar);
     if (!options.length) return null;
@@ -332,8 +345,11 @@ const Rewriter = ((Detector) => {
     return lookup;
   }
 
+  // "So many people left" doesn't mean the same as "So, many people left".
+  const CHANGES_SO = set("many much few little far long often numerous");
+
   // "Furthermore, the plan" -> "The plan"
-  function findStarts(doc, starts) {
+  function findStarts(doc, starts, needsComma = []) {
     const lookup = phraseLookup(Object.keys(starts));
     return doc.tokens.flatMap((token, i) => {
       const item = token.first && lookup.at(doc, i)[0];
@@ -342,12 +358,14 @@ const Rewriter = ((Detector) => {
       if (["to", "of"].includes(doc.after(last))) return []; // "In addition to food"
       const gap = doc.masked.slice(doc.tokens[last].end).match(/^,?(?:[^\S\n]+|[^\S\n]*\n(?!\s*\n))/);
       if (!gap) return [];
+      if (needsComma.includes(item.entry) && !gap[0].startsWith(",")) return []; // "However hard we try"
 
       const end = doc.tokens[last].end + gap[0].length;
       const capital = startsUpper(token.text);
       const canCut = /^\p{L}/u.test(doc.masked.slice(end));
       const options = starts[item.entry]
         .filter((words) => words || canCut) // Cutting would change the capital inside a quote.
+        .map((words) => (words === "so" && CHANGES_SO.has(doc.tokens[last + 1]?.norm) ? "so," : words))
         .map((words) => (words ? option(`${matchCase(token.text, words)} `) : option("", capital)));
       if (!options.length) return [];
       return [
@@ -610,6 +628,138 @@ const Rewriter = ((Detector) => {
     });
   }
 
+  // ---------- sentence patterns ----------
+
+  const wordsOf = (doc, sentence) =>
+    doc.tokens.filter((token) => token.start >= sentence.start && token.end <= sentence.end);
+  const CLAUSE_SUBJECTS = new Set([...SUBJECTS, ...ARTICLES, ...set("there many some most")]);
+  const NEW_SENTENCE = { on: "Start a new sentence", off: "Keep it as one sentence" };
+
+  // "Although X, Y" -> "X, but Y". "While" only counts when "also" shows that it means "although".
+  function findConcessions(doc) {
+    return doc.sentences.flatMap((sentence) => {
+      const words = wordsOf(doc, sentence);
+      if (!sentence.complete || /\?$/.test(sentence.text) || words[0]?.start !== sentence.start) return [];
+      const opener = words[0].norm === "even" && words[1]?.norm === "though" ? 2 : 1;
+      if (!["although", "though", "while"].includes(words[opener - 1].norm)) return [];
+      if (words.some((word) => ["but", "however", "yet", "still"].includes(word.norm))) return [];
+
+      const comma = sentence.start + sentence.text.search(/,\s/);
+      if (comma < sentence.start) return [];
+      const x = words.slice(opener).filter((word) => word.end <= comma);
+      const y = words.filter((word) => word.start > comma);
+      if (x.length < 3 || y.length < 3 || !CLAUSE_SUBJECTS.has(y[0].norm)) return [];
+      // "While walking home" has no subject of its own.
+      if (/(?:ing|ed)$/.test(x[0].norm) || PREPOSITIONS.has(x[0].norm) || x[0].norm === "not") return [];
+      if (words[opener - 1].norm === "while" && !y.slice(0, 4).some((word) => word.norm === "also")) return [];
+      if (words[0].norm === "while" && BE.has(x[0].norm)) return [];
+
+      const shared = {
+        kind: "structure",
+        entry: words[opener - 1].norm,
+        reason: "A very common pattern. “But” is simpler.",
+        group: `but-${sentence.start}`,
+        labels: { on: "Use “but” instead", off: `Keep “${sentence.text.slice(0, words[opener - 1].end - sentence.start)}”` },
+      };
+      return [
+        { ...shared, start: sentence.start, end: x[0].start, options: [option("", startsUpper(words[0].text))] },
+        { ...shared, start: comma, end: comma + 1, options: [option(", but")] },
+      ];
+    });
+  }
+
+  // True if the words before a comma look like a full statement, such as "The app can sort photos".
+  function isStatement(words) {
+    const hasVerb = words.some(({ norm }) => norm !== "to" && (BE.has(norm) || HAVE.has(norm) || MODALS.has(norm)));
+    return words.length >= 5 && hasVerb && !words.some(({ norm }) => ["such", "including", "like"].includes(norm));
+  }
+
+  // "..., shaping how people talk." -> "... . This shapes how people talk."
+  function findTrailing(doc, lists, grammar) {
+    const verbs = new Map((lists.trailing || []).map((verb) => [verbForms(verb, grammar.irregular).ing, verb]));
+    return doc.sentences.flatMap((sentence) => {
+      const words = wordsOf(doc, sentence);
+      if (!sentence.complete || words.length < 12) return [];
+      const at = words.findIndex(
+        (word, n) => n > 0 && verbs.has(word.norm) && /^,\s+$/.test(doc.masked.slice(words[n - 1].end, word.start))
+      );
+      if (at < 0 || words.length - at < 4) return [];
+      const before = words.slice(0, at);
+      const opensWithClause = SUBORDINATORS.has(words[0].norm) && !doc.masked.slice(sentence.start, words[at - 1].end).includes(",");
+      if (!isStatement(before) || opensWithClause || /ing$/.test(words[at - 1].norm)) return [];
+      // After it, only a list such as "a, b, and c" may have commas. Otherwise the main sentence could carry on.
+      const rest = doc.masked.slice(words[at].end, sentence.end);
+      if (rest.includes(",") && !/,\s+(?:and|or)\s[^,]*$/.test(rest)) return [];
+
+      const verb = verbs.get(words[at].norm);
+      const plain = Object.hasOwn(lists.verbs || {}, verb) ? lists.verbs[verb][0] : verb;
+      const [head, ...others] = plain.split(" ");
+      const text = [verbForms(head, grammar.irregular).s, ...others].join(" ");
+      return [
+        {
+          start: words[at - 1].end,
+          end: words[at].end,
+          options: [option(`. This ${text}`)],
+          entry: verb,
+          kind: "structure",
+          reason: "AI tools often end sentences like this.",
+          labels: NEW_SENTENCE,
+        },
+      ];
+    });
+  }
+
+  // "..., which helped me." -> "... . This helped me."
+  function findWhich(doc, whichVerbs = []) {
+    return doc.sentences.flatMap((sentence) => {
+      const words = wordsOf(doc, sentence);
+      if (!sentence.complete || words.length < 14) return [];
+      const at = words.findIndex((word) => word.norm === "which");
+      if (at < 6 || words.length - at < 5 || !whichVerbs.includes(words[at + 1].norm)) return [];
+      if (!/^,\s+$/.test(doc.masked.slice(words[at - 1].end, words[at].start))) return [];
+      if (SUBORDINATORS.has(words[0].norm)) return [];
+      return [
+        {
+          start: words[at - 1].end,
+          end: words[at].end,
+          options: [option(". This")],
+          entry: "which",
+          kind: "structure",
+          reason: "Splits a long sentence, so it's easier to follow.",
+          labels: NEW_SENTENCE,
+        },
+      ];
+    });
+  }
+
+  // Splitting a sentence more than once makes it choppy, so only the first kind found is used.
+  function oneSplitEach(doc, ...kinds) {
+    const used = new Set();
+    return kinds.flat().filter((edit) => {
+      const sentence = doc.sentences.find((s) => s.start <= edit.start && edit.start < s.end);
+      if (used.has(sentence)) return false;
+      used.add(sentence);
+      return true;
+    });
+  }
+
+  // "the burning of coal" -> "burning coal"
+  function findGerunds(doc, gerunds = []) {
+    return doc.tokens.flatMap((token, i) => {
+      if (token.norm !== "the" || !gerunds.includes(doc.after(i)) || doc.after(i + 1) !== "of" || !doc.joined(i + 2)) return [];
+      return [
+        {
+          start: token.start,
+          end: doc.tokens[i + 2].end,
+          options: [option(matchCase(token.text, doc.after(i)))],
+          entry: `the ${doc.after(i)} of`,
+          kind: "phrases",
+          reason: "Says the same thing in fewer words.",
+        },
+      ];
+    });
+  }
+
   // ---------- moving clauses ----------
 
   function findSwaps(doc, lists) {
@@ -695,6 +845,7 @@ const Rewriter = ((Detector) => {
   // Fills in any grammar list that's missing from the rules.
   const readGrammar = (grammar) => ({
     irregular: {}, alsoNouns: [], needsDeterminer: [], notPassive: [], notBefore: {}, onlyBefore: {}, notNear: {},
+    onlyNear: {}, notAfter: {}, notAfterArticle: [], countable: [],
     needsObject: [], shortAdjectives: [], ungradable: [], attributiveOnly: [], uncountable: [],
     ...grammar,
   });
@@ -708,7 +859,7 @@ const Rewriter = ((Detector) => {
     const doc = readText(text, abbreviations);
     const found = [
       ...findWordEdits(doc, lists, grammar, (item) => (item.type === "fixed" && item.words.length > 1 ? "phrases" : "words")),
-      ...findStarts(doc, lists.starts || {}),
+      ...findStarts(doc, lists.starts || {}, lists.needsComma),
       ...findFillerBeforeThat(doc, lists.cutBeforeThat || []),
       ...findSentenceCuts(doc, lists.cutSentences || []),
       ...findToBe(doc, lists.toBe || {}, grammar),
@@ -716,7 +867,14 @@ const Rewriter = ((Detector) => {
       ...findDashes(doc),
       ...findContrasts(doc),
       ...(contractions ? findContractions(doc) : []),
-      ...findLongSentences(doc, lists),
+      ...findConcessions(doc),
+      ...findGerunds(doc, lists.gerunds),
+      ...oneSplitEach(
+        doc,
+        findTrailing(doc, lists, grammar),
+        findWhich(doc, lists.whichVerbs),
+        findLongSentences(doc, lists)
+      ),
     ];
     return inOrder(tidy(found, text)).map((edit) => ({
       ...edit,
@@ -732,6 +890,7 @@ const Rewriter = ((Detector) => {
       .map(([entry, options]) => [entry, options.filter(Boolean)])
       .filter(([, options]) => options.length);
     merged.starts = { ...Object.fromEntries(openers), ...paraphrase.starts };
+    merged.needsComma = [...(humanize.needsComma || []), ...(paraphrase.needsComma || [])];
     merged.checkFirst = [...(humanize.checkFirst || []), ...(paraphrase.checkFirst || [])];
     return merged;
   }
@@ -744,7 +903,7 @@ const Rewriter = ((Detector) => {
     const words = tidy(
       [
         ...findWordEdits(doc, lists, grammar, (item) => (item.words.length > 1 ? "phrases" : "words")),
-        ...findStarts(doc, lists.starts || {}),
+        ...findStarts(doc, lists.starts || {}, lists.needsComma),
       ],
       text
     );

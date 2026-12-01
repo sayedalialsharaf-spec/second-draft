@@ -123,7 +123,7 @@ table("formulaic openers are cut or replaced", humanize, [
 table("filler before 'that' is cut", humanize, [
   ["It is important to note that plans fail.", "Plans fail."],
   ["It's important to note that plans fail.", "Plans fail."],
-  ["However, it is important to note that plans fail.", "However, plans fail."],
+  ["Still, it is important to note that plans fail.", "Still, plans fail."],
   ["Furthermore, it is important to note that robust plans work.", "Strong plans work."],
 ]);
 
@@ -344,4 +344,94 @@ table("paraphrasing also uses the humanizer's words, but doesn't cut anything", 
 test("words the humanizer leaves off also start off when paraphrasing", () => {
   const [edit] = Rewriter.paraphrase("We navigate problems.", makeRewrites(), { strength: 3 });
   assert.equal(edit.choice, -1);
+});
+
+// ---------- wider humanizing ----------
+
+table("'While' and 'Although' openers become 'but'", humanize, [
+  ["While these tools offer benefits, they also cause problems.", "These tools offer benefits, but they also cause problems."],
+  ["Although the plan was late, the team won.", "The plan was late, but the team won."],
+  ["Even though the plan was late, we won the game.", "The plan was late, but we won the game."],
+  ...unchanged([
+    "While we ate our lunch, they played the piano.",
+    "While walking home that night, we also saw a fox.",
+    "Although many cats like food, toys, and naps, they also like boxes.",
+    "Although the plan was late, the team won but lost money.",
+    "Although tired, we also won the game.",
+  ]),
+]);
+
+test("the two halves of a 'but' change are switched on and off together", () => {
+  const text = "Although the plan was late, the team won.";
+  const edits = humanizeEdits(text);
+  assert.equal(edits.length, 2);
+  assert.equal(Rewriter.applyEdits(text, Rewriter.withChoice(edits, edits[0].id, -1)), text);
+});
+
+table("endings such as ', shaping' become a new sentence", humanize, [
+  ["Phones have become a part of modern life, shaping how people talk and learn.", "Phones have become a part of modern life. This shapes how people talk and learn."],
+  ["The new app can sort all of your photos, making it easier to find them.", "The new app can sort all of your photos. This makes it easier to find them."],
+  ["The new app can sort all of your photos, facilitating better use of the space.", "The new app can sort all of your photos. This supports better use of the space."],
+  ...unchanged([
+    "We have always enjoyed reading, making crafts, and painting at home.",
+    "The large group of new students, making good progress, left early today.",
+    "We can shop, making it fun for all of us here.",
+    "When the new app can sort all of your photos, making it easier is the goal.",
+  ]),
+]);
+
+table("', which' can become a new sentence", humanize, [
+  ["I learned to use many new tools at work, which helped me to make better choices.", "I learned to use many new tools at work. This helped me to make better choices."],
+  ...unchanged([
+    "I learned to use many new tools at work, which help me to make better choices.",
+    "The tools, which helped me at work, were new.",
+  ]),
+]);
+
+test("a sentence is only split once", () => {
+  const text = "The new app can sort all of your photos, which helped me to save time, making it easier to find them.";
+  assert.equal(humanizeEdits(text).filter((edit) => edit.options[0].text.startsWith(". ")).length, 1);
+});
+
+table("'the burning of' becomes 'burning'", humanize, [
+  ["The burning of coal is bad.", "Burning coal is bad."],
+  ["It is caused by the burning of coal.", "It is caused by burning coal."],
+  ...unchanged(["It was the beginning of the end."]),
+]);
+
+table("'However' is only replaced when it has a comma", humanize, [
+  ["However, the plan failed.", "But the plan failed."],
+  ["However hard we try, the plan fails.", "However hard we try, the plan fails."],
+]);
+
+table("phrases that start with 'I' can change in the middle of a sentence", humanize, [
+  ["At work I am confident that we can win.", "At work I believe we can win."],
+]);
+
+table("more words are left alone when the new one wouldn't fit", humanize, [
+  ["Many individuals agree.", "Many people agree."],
+  ["They protect individuals' rights.", "They protect individuals' rights."],
+  ["It made a significant change.", "It made a big change."],
+  ["It was statistically significant data.", "It was statistically significant data."],
+  ["We have sufficient time.", "We have enough time."],
+  ["It is a sufficient reason.", "It is a sufficient reason."],
+  ["It enables us to win.", "It helps us to win."],
+  ["It enables the feature.", "It enables the feature."],
+]);
+
+test("new kinds of change come with labels for the page", () => {
+  for (const text of [
+    "Although the plan was late, the team won.",
+    "The new app can sort all of your photos, making it easier to find them.",
+    "I learned to use many new tools at work, which helped me to make better choices.",
+  ]) {
+    for (const edit of humanizeEdits(text)) {
+      assert.equal(edit.kind, "structure");
+      assert.ok(edit.labels.on && edit.labels.off, text);
+    }
+  }
+});
+
+test("a word straight after 'often' is treated as a verb", () => {
+  assert.equal(humanize("Teachers often highlight errors."), "Teachers often show errors.");
 });

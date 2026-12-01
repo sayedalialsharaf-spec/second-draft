@@ -124,10 +124,16 @@ const CheckView = (() => {
   // Includes the number of matches, since a fix may not move a signal that's still at its maximum.
   function drawChange(before, now) {
     const size = Math.abs(now.score - before.score);
-    const score = size
+    const { skipped } = Detector.compare(before, now);
+    const normal = size
       ? `${UI.count(size, "point")} ${now.score < before.score ? "lower" : "higher"} than your last check (${before.score}).`
       : "Same score as your last check.";
-    const found = now.found === before.found ? "" : ` Matches went from ${before.found} to ${now.found}.`;
+    const names = skipped.map((name) => `“${name}”`).join(" and ");
+    const score = skipped.length
+      ? `Your last check was ${before.score}, but you can't compare the two fairly. ${names} could only be measured in one version.`
+      : normal;
+    const [was, is] = [before.matches.length, now.matches.length];
+    const found = was === is ? "" : ` Matches went from ${was} to ${is}.`;
     $("change").textContent = score + found;
     $("change").hidden = false;
   }

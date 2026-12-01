@@ -428,3 +428,34 @@ test("burstiness includes the sentence lengths for the chart, and other signals 
   assert.deepEqual(signal(sentence(4), "burstiness").lengths, []);
   assert.deepEqual(signal(text, "dashes").lengths, []);
 });
+
+// ---------- comparing two versions ----------
+
+const equalSentences = (count) => Array(count).fill(sentence(8)).join(" ");
+
+test("signals say whether the text was long enough to measure them", () => {
+  assert.equal(signal(equalSentences(4), "burstiness").measured, false);
+  assert.equal(signal(equalSentences(5), "burstiness").measured, true);
+  assert.equal(signal(filler(99), "contractions").measured, false);
+  assert.equal(signal(filler(100), "contractions").measured, true);
+  assert.equal(signal("Hello.", "dashes").measured, true);
+});
+
+test("comparing leaves out a signal that could only be measured in one version", () => {
+  const before = Detector.analyze(equalSentences(4), makeRules());
+  const after = Detector.analyze(equalSentences(5), makeRules());
+  assert.deepEqual([before.score, after.score], [0, 10]);
+  assert.deepEqual(Detector.compare(before, after), { before: 0, after: 0, skipped: ["Similar sentence lengths"] });
+});
+
+test("comparing uses the normal scores when everything was measured in both", () => {
+  const before = Detector.analyze(`${equalSentences(5)} One — two.`, makeRules());
+  const after = Detector.analyze(equalSentences(5), makeRules());
+  assert.deepEqual(Detector.compare(before, after), { before: before.score, after: after.score, skipped: [] });
+});
+
+test("comparing doesn't mention a skipped signal that added no points", () => {
+  const before = Detector.analyze("Hello there.", makeRules());
+  const after = Detector.analyze([2, 20, 3, 18, 2, 25].map(sentence).join(" "), makeRules());
+  assert.deepEqual(Detector.compare(before, after).skipped, []);
+});

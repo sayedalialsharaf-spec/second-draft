@@ -14,6 +14,7 @@ const RewriteView = (() => {
     dashes: "Dashes",
     contrast: "Contrast tricks",
     contractions: "Contractions",
+    structure: "Sentence patterns",
     rhythm: "Long sentences",
     order: "Sentence order",
   };
@@ -97,6 +98,7 @@ const RewriteView = (() => {
   // ---------- wording for each change ----------
 
   function optionLabel(edit, option) {
+    if (edit.labels) return edit.labels.on;
     if (edit.swap) return edit.swap.moveToEnd ? "Move this part to the end" : "Move this part to the start";
     if (edit.kind === "contrast") return "Use “and” instead";
     if (edit.kind === "rhythm") return "Split into two sentences";
@@ -104,6 +106,7 @@ const RewriteView = (() => {
   }
 
   function originalLabel(edit) {
+    if (edit.labels) return edit.labels.off;
     if (edit.swap) return "Keep the original order";
     if (edit.kind === "dashes") return "Keep the dash";
     if (edit.kind === "rhythm") return "Keep it as one sentence";
@@ -264,10 +267,15 @@ const RewriteView = (() => {
       ? `${UI.count(off, "suggestion")} ${off === 1 ? "is" : "are"} off. Look for the dotted lines.`
       : "There's nothing this tool would change.";
 
-    $("scoreNow").textContent = after.score;
-    $("scoreBefore").textContent = before.score;
+    const fair = Detector.compare(before, after);
+    $("scoreNow").textContent = fair.after;
+    $("scoreBefore").textContent = fair.before;
+    $("compareNote").hidden = !fair.skipped.length;
+    $("compareNote").textContent =
+      `To keep this fair, it leaves out ${fair.skipped.map((name) => `“${name}”`).join(" and ")}, ` +
+      "because only one version is long enough to measure it.";
     $("rewriteShort").hidden = !after.tooShort;
-    UI.drawRuler($("rewriteRuler"), after.score, before.score);
+    UI.drawRuler($("rewriteRuler"), fair.after, fair.before);
 
     $("humanizeOptions").hidden = tool !== "humanize";
     $("paraphraseOptions").hidden = tool !== "paraphrase";

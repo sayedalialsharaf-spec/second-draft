@@ -3,7 +3,8 @@
 Three tools for improving your own writing:
 
 - **Check** shows which parts might sound like AI, and why.
-- **Humanize** swaps stiff words, cuts filler and tidies up dashes.
+- **Humanize** replaces stiff words, shortens long phrases and changes sentence patterns that
+  AI tools use a lot.
 - **Paraphrase** changes the wording and reorders some sentences.
 
 Everything uses simple rules and runs in your browser. Your text is never uploaded.
@@ -99,6 +100,8 @@ page. Keep the quotes around each entry and the commas between them.
   both lists, it uses its own.
 - `starts` is for sentence openers. In the Humanize list, use `""` to cut one.
 - `checkFirst` lists words whose changes start off.
+- In the Humanize list, `trailing`, `whichVerbs` and `gerunds` set which words are used for some
+  of the sentence patterns. For example, ", making it easier" becomes "This makes it easier".
 - `grammar` keeps replacements correct. If you add an irregular verb such as "write", add its
   forms to `irregular`.
 
@@ -116,6 +119,9 @@ page. Keep the quotes around each entry and the commas between them.
   when there are at least 3 of these lists, and at least 1 per 100 words.
 - Contractions are only checked in texts of 150 words or more, and sentence variety needs at
   least 5 full sentences.
+- Humanize and Paraphrase compare scores using only the signals that could be measured in both
+  versions, and say if one was left out. Check tells you when its score can't be fairly compared
+  with your last one.
 
 You can change the numbers above in `rules.js`.
 
@@ -133,6 +139,8 @@ node --test
 - `default-rules.test.js` and `default-rewrites.test.js` check the real word lists and the two
   samples. For example, they make sure that no suggested word would be flagged. If you change a
   list on purpose, a test here may need updating.
+- `ai-texts.js` has realistic AI-style writing. The tests check that Humanize changes most of its
+  sentences, so it can't pass just by working on the built-in sample.
 - `docreader.test.js` tests reading documents and the messages for files it can't read.
 
 ## Files
