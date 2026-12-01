@@ -1,5 +1,5 @@
 {
-  "name": "ai-writing-check",
+  "name": "ai313",
   "private": true,
   "scripts": {
     "test": "node --test"

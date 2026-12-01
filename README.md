@@ -1,4 +1,4 @@
-# Second Draft
+# AI313
 
 Three tools for improving your own writing:
 
@@ -16,11 +16,10 @@ you still need to cite it. Follow your school's rules on using AI.
 
 ## Run it
 
-Open **https://sayedalialsharaf-spec.github.io/second-draft/**, or download the files and
-double-click `index.html`. There's nothing to install. You need a browser from 2024 or later.
-Add `#humanize` or `#paraphrase` to the address to open that tool first.
+Open the website, or download the files and double-click `index.html`. There's nothing to
+install. You need a browser from 2024 or later. Add `#humanize` or `#paraphrase` to the address to open that tool first.
 
-The site is hosted on GitHub Pages and uses the `main` branch. When a change is pushed there,
+The site is hosted on Netlify and uses the `main` branch. When a change is pushed there,
 everyone gets it at the same link, usually within a few minutes. They may need to refresh the
 page. Run the tests before you push a change.
 
@@ -150,3 +149,4 @@ node --test
 | `ui.js` | The ruler, tooltips and other shared parts |
 | `check-view.js`, `rewrite-view.js` | How each tool shows its results |
 | `app.js` | Runs the page |
+| `netlify.toml` | Settings for the website host |
