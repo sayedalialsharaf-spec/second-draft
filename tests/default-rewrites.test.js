@@ -22,9 +22,11 @@ const paraphrased = (text, options = {}) =>
 
 test("no suggested wording would be flagged by the checker", () => {
   const lists = [...wordLists(humanize), ...wordLists(paraphrase), humanize.starts, paraphrase.starts, humanize.toBe];
+  // One formal word on its own isn't flagged, so count every one here.
+  const strict = { ...RULES, tuning: { ...RULES.tuning, formalWords: { ...RULES.tuning.formalWords, startAt: 0, minCount: 1 } } };
   for (const wording of values(lists).filter(Boolean)) {
-    const flagged = Detector.analyze(`X ${wording} x`, RULES).matches.map((m) => m.text);
-    const asOpener = Detector.analyze(`${wording} x`, RULES).matches.map((m) => m.text);
+    const flagged = Detector.analyze(`X ${wording} x`, strict).matches.map((m) => m.text);
+    const asOpener = Detector.analyze(`${wording} x`, strict).matches.map((m) => m.text);
     assert.deepEqual([...flagged, ...asOpener], [], `"${wording}" would be flagged`);
   }
 });
@@ -41,7 +43,7 @@ test("nothing is replaced with itself", () => {
 test("every irregular verb has its forms listed", () => {
   const irregular = `be begin break bring build buy catch choose come cut deal do draw drive eat fall feel find
     get give go grow have hear hold keep know lead leave let lose make mean meet pay put read run say see sell send
-    set show speak spend stand take teach tell think understand win write occur permit refer prefer`.split(/\s+/);
+    set show speak spend stand take teach tell think understand win write occur permit refer prefer become`.split(/\s+/);
   const verbs = [humanize.verbs, paraphrase.verbs];
   const used = [...values(verbs), ...keys(verbs), ...keys([humanize.toBe])].map((phrase) => phrase.split(" ")[0]);
   for (const verb of used) {
@@ -157,6 +159,26 @@ for (const [name, text] of Object.entries(AI_TEXTS)) {
   });
 }
 
+test("humanizing doesn't swap one AI sentence ending for another", () => {
+  const text = "The team merged the two parts of the model, resulting in better scores.";
+  assert.doesNotMatch(humanized(text), /,\s+leading\b/);
+});
+
+test("humanizing never adds formal AI-style words or sentence patterns", () => {
+  const CHECK = require("./check-texts.js");
+  const texts = [SAMPLES.ai, SAMPLES.human, ...Object.values(AI_TEXTS), ...Object.values(CHECK.ai), ...Object.values(CHECK.human)];
+  const strict = { ...RULES, tuning: { ...RULES.tuning, formalWords: { ...RULES.tuning.formalWords, startAt: 0, minCount: 1 } } };
+  // Rewording a tell ("it is imperative that" to "it is important that") doesn't add one.
+  const count = (t, category) => Detector.analyze(t, strict).matches.filter((m) => m.category === category).length;
+  for (const text of texts) {
+    for (const category of ["formalWords", "patterns"]) {
+      const before = count(text, category);
+      const after = count(humanized(text), category);
+      assert.ok(after <= before, `${category} ${before} to ${after}: ${text.slice(0, 50)}`);
+    }
+  }
+});
+
 // ---------- words with more than one meaning ----------
 
 for (const text of [
@@ -175,6 +197,10 @@ for (const text of [
   "The key opened the door.",
   "She identifies as French.",
   "Essential oils smell nice.",
+  "She has great potential.",
+  "The challenge is to start.",
+  "Many questions remain.",
+  "We gained insight into the problem.",
 ]) {
   test(`the humanizer leaves this alone: ${text}`, () => assert.equal(humanized(text), text));
 }
@@ -202,6 +228,24 @@ for (const [before, after] of [
   ["It has an extensive network.", "It has a broad network."],
   ["As a result, many individuals left.", "So, many people left."],
   ["As a result, we left.", "So we left."],
+  ["The outcomes were good.", "The results were good."],
+  ["It has implications for schools.", "It has consequences for schools."],
+  ["We faced many challenges.", "We faced many problems."],
+  ["They gave various reasons.", "They gave different reasons."],
+  ["It has potential risks.", "It has possible risks."],
+  ["The ongoing work is slow.", "The current work is slow."],
+  ["The rules are complex.", "The rules are complicated."],
+  ["It is particularly hard.", "It is especially hard."],
+  ["It is increasingly common.", "It is more and more common."],
+  ["The data reveal a gap.", "The data show a gap."],
+  ["The essay reflects her views.", "The essay shows her views."],
+  ["I reflected on the trip.", "I thought about the trip."],
+  ["The story resonated with me.", "The story appealed to me."],
+  ["We grappled with the task.", "We struggled with the task."],
+  ["Sales surpassed our goal.", "Sales went beyond our goal."],
+  ["She emerged as a leader.", "She became a leader."],
+  ["It gave me a deeper understanding of maths.", "It gave me a better understanding of maths."],
+  ["We made an informed decision.", "We made a good decision."],
 ]) {
   test(`the humanizer gets this right: ${before}`, () => assert.equal(humanized(before), after));
 }

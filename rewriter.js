@@ -213,6 +213,8 @@ const Rewriter = ((Detector) => {
     if (passive && (item.words.length > 1 || grammar.notPassive.includes(entry))) return [];
 
     const form = slot === "ed" ? pastOrParticiple(doc, first, last) : slot;
+    // ", leading to" is a stock AI ending too, so another option is used after a comma.
+    const afterComma = first > 0 && /^,\s+$/.test(doc.masked.slice(doc.tokens[first - 1].end, doc.tokens[first].start));
     const hasObject = next !== "" && !NOT_AN_OBJECT.has(next) && !/ly$/.test(next);
 
     return item.options.flatMap((phrase) => {
@@ -228,6 +230,7 @@ const Rewriter = ((Detector) => {
       // An entry such as "align with" already ends in its own preposition.
       const needsObject = endsInPreposition || grammar.needsObject.includes(phrase);
       if (needsObject && form !== "pp" && !hasObject) return [];
+      if (form === "ing" && afterComma && grammar.notAfterComma.includes(head)) return [];
       return [[verb, ...rest].join(" ")];
     });
   }
@@ -845,7 +848,7 @@ const Rewriter = ((Detector) => {
   // Fills in any grammar list that's missing from the rules.
   const readGrammar = (grammar) => ({
     irregular: {}, alsoNouns: [], needsDeterminer: [], notPassive: [], notBefore: {}, onlyBefore: {}, notNear: {},
-    onlyNear: {}, notAfter: {}, notAfterArticle: [], countable: [],
+    onlyNear: {}, notAfter: {}, notAfterArticle: [], countable: [], notAfterComma: [],
     needsObject: [], shortAdjectives: [], ungradable: [], attributiveOnly: [], uncountable: [],
     ...grammar,
   });

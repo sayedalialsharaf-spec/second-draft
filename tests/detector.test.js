@@ -312,6 +312,109 @@ test("doesn't flag two title bullets, or times in a list", () => {
   assert.deepEqual(found("- At 10:30 we ate\n- At 11:30 we ran\n- At 12:30 we slept", "boldBullets"), []);
 });
 
+// ---------- 11. formal AI-style words ----------
+
+test("flags formal words in every form when there are enough of them", () => {
+  assert.deepEqual(
+    found("It resonated. Her insights were significantly better amid the noise.", "formalWords"),
+    ["resonated", "insights", "significantly", "amid"]
+  );
+});
+
+test("a formal word now and then isn't flagged", () => {
+  // 2 in 200 words is 1 per 100, which is where points start.
+  const result = signal(`Significant insight ${filler(198)}`, "formalWords");
+  assert.equal(result.points, 0);
+  assert.deepEqual(result.matches, []);
+});
+
+test("a formal word that keeps coming up counts once, since it's probably the topic", () => {
+  const text = `Insight, insights and more insight. ${filler(95)}`;
+  assert.equal(signal(text, "formalWords").points, 0);
+  // Still highlighted when other formal words push the text over the line.
+  const busy = `Insight, insights, significant, amid. ${filler(96)}`;
+  assert.equal(signal(busy, "formalWords").points, 5);
+  assert.equal(signal(busy, "formalWords").matches.length, 4);
+});
+
+test("a single formal word isn't flagged, even in a short text", () => {
+  assert.deepEqual(found("A significant day.", "formalWords"), []);
+});
+
+test("formal word points rise steadily between the two limits", () => {
+  // 3 per 100 words is halfway from 1 to 5.
+  assert.equal(signal(`Significant insight amid ${filler(97)}`, "formalWords").points, 5);
+  // 4 different ones in 80 words is 5 per 100.
+  assert.equal(signal(`Significant insight amid resonated ${filler(76)}`, "formalWords").points, 10);
+});
+
+// ---------- 12. AI sentence patterns ----------
+
+for (const [text, expected] of [
+  ["It saves time, making work easier.", "making"],
+  ["It saves time, thereby allowing us to rest.", "thereby allowing"],
+  ["It is important to sleep.", "It is important to"],
+  ["It’s also important that we sleep.", "It’s also important that"],
+  ["We saw the importance of sleep.", "the importance of"],
+  ["It gave me a strong sense of pride.", "a strong sense of"],
+  ["Sleep plays a vital role here.", "plays a vital role"],
+  ["Sleep has played a major role here.", "played a major role"],
+  ["There are several reasons.", "There are several"],
+]) {
+  test(`flags the pattern in: ${text}`, () => assert.deepEqual(found(text, "patterns"), [expected]));
+}
+
+for (const text of [
+  "She is making dinner.",
+  "Baking, making and eating bread is fun.",
+  "It is important work.",
+  "The importance was clear.",
+  "The prices range from low to high.",
+  "He plays a lead role in the film.",
+  "There are seven reasons.",
+  "Our shop is big, making.",
+]) {
+  test(`doesn't flag a pattern in: ${text}`, () => assert.deepEqual(found(text, "patterns"), []));
+}
+
+test("a pattern can't run across two sentences", () => {
+  assert.deepEqual(found("What is it? It is important. To sleep is good.", "patterns"), []);
+});
+
+test("an empty pattern list doesn't match anything", () => {
+  const rules = makeRules();
+  for (const name of Object.keys(rules.patterns)) rules.patterns[name] = [];
+  assert.deepEqual(signal("It is important to sleep, making a range of  plans. There are several.", "patterns", rules).matches, []);
+});
+
+// ---------- 13. few everyday words ----------
+
+test("a long text with no everyday words gets full points and a tip", () => {
+  const result = signal(filler(120), "plainWords");
+  assert.equal(result.points, 10);
+  assert.notEqual(result.tip, "");
+  assert.equal(result.measured, true);
+});
+
+test("points fall as everyday words rise", () => {
+  // 1 per 100 words is halfway from 2 to 0.
+  assert.equal(signal(`Just really ${filler(198)}`, "plainWords").points, 5);
+  assert.equal(signal(`Just really just really ${filler(196)}`, "plainWords").points, 0);
+});
+
+test("everyday words aren't checked in a short text", () => {
+  const result = signal(filler(119), "plainWords");
+  assert.equal(result.points, 0);
+  assert.equal(result.measured, false);
+});
+
+test("with no everyday words listed, nothing is measured", () => {
+  const rules = makeRules();
+  rules.everydayWords = [];
+  assert.equal(signal(filler(150), "plainWords", rules).points, 0);
+  assert.equal(signal(filler(150), "plainWords", rules).measured, false);
+});
+
 // ---------- total score and verdict ----------
 
 test("the total is the rounded sum of the signal points", () => {

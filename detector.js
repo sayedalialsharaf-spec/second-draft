@@ -174,8 +174,9 @@ const Detector = (() => {
 
   // ---------- one finder per signal ----------
 
-  function findBannedWords(context, rules) {
-    const { verbs = [], nouns = [], adjectives = [], fixed = [] } = rules.bannedWords;
+  // Finds every form of the words in one set of lists. `explain` writes the reason for an entry.
+  function findWords(context, rules, lists, explain) {
+    const { verbs = [], nouns = [], adjectives = [], fixed = [] } = lists;
     const groups = [
       [verbs, verbForms],
       [nouns, nounForms],
@@ -183,11 +184,60 @@ const Detector = (() => {
       [fixed, (word) => [word]],
     ];
     return groups.flatMap(([entries, formsOf]) =>
-      entries.flatMap((entry) => {
-        const reason = `“${entry}” is on the list of words AI tools overuse.`;
-        return findEntry(context, rules, { entry, forms: formsOf(entry), reason });
-      })
+      entries.flatMap((entry) =>
+        findEntry(context, rules, { entry, forms: formsOf(entry), reason: explain(entry) }).map((m) => ({ ...m, entry }))
+      )
     );
+  }
+
+  const findBannedWords = (context, rules) =>
+    findWords(context, rules, rules.bannedWords, (entry) => `“${entry}” is on the list of words AI tools overuse.`);
+
+  const findFormalWords = (context, rules) =>
+    findWords(
+      context,
+      rules,
+      rules.formalWords,
+      (entry) => `“${entry}” is fine now and then, but AI tools use a lot of words like this. Try a plainer one.`
+    );
+
+  // Each one is built from the list of the same name under "patterns" in rules.js.
+  const PATTERNS = {
+    // The next word can't be "and" or "or", so "baking, making and eating" is left alone.
+    afterComma: [
+      (words) =>
+        `(?<=,${SPACE})(?:(?:thereby|thus|further|often|ultimately|effectively)${SPACE})?${words}(?=${SPACE}(?!(?:and|or)${WORD_END})\\S)`,
+      "AI tools often add an -ing phrase like this after a comma. Try a new sentence, or cut it.",
+    ],
+    itIs: [
+      (words) => `it(?:['’]s|${SPACE}is)${SPACE}(?:(?:also|therefore)${SPACE})?${words}${SPACE}(?:to|that)`,
+      "A common AI way to lead into a point. Try just saying it.",
+    ],
+    theOf: [
+      (words) => `the${SPACE}${words}${SPACE}of`,
+      "A vague phrase AI tools use a lot. Try saying what you mean directly.",
+    ],
+    aOf: [
+      (words) => `an?${SPACE}(?:[\\p{L}-]+${SPACE})?${words}${SPACE}of`,
+      "A vague phrase AI tools use a lot. Try naming the real things.",
+    ],
+    playsRole: [
+      (words) => `play(?:s|ed|ing)?${SPACE}an?${SPACE}${words}${SPACE}role`,
+      "A stock AI phrase. Try saying what it does.",
+    ],
+    thereAre: [
+      (words) => `there${SPACE}are${SPACE}${words}`,
+      "A common AI way to start a list. Try going straight to the first point.",
+    ],
+  };
+
+  function findPatterns({ masked }, rules) {
+    return Object.entries(PATTERNS).flatMap(([name, [build, reason]]) => {
+      const words = rules.patterns[name] || [];
+      if (!words.length) return [];
+      const regex = wholeWords([build(`(?:${words.map(toPattern).join("|")})`)]);
+      return findAll(masked, regex, reason);
+    });
   }
 
   function findPhrases(context, rules) {
@@ -293,20 +343,22 @@ const Detector = (() => {
 
   // Turns a finder into a signal scored on matches per 100 words,
   // so a longer text isn't punished for its length.
-  const byDensity = (find) => (context, rules, max, tuning) => {
-    const { fullAt, floor = 0, minCount = 1, minDensity = 0 } = tuning;
+  // With onePerEntry, a word that keeps coming up counts once. It's probably the topic.
+  const byDensity = (find, { onePerEntry = false } = {}) => (context, rules, max, tuning) => {
+    const { fullAt, startAt = 0, floor = 0, minCount = 1, minDensity = 0 } = tuning;
     const matches = dropOverlaps(find(context, rules));
-    const count = matches.length;
+    const count = onePerEntry ? new Set(matches.map((m) => m.entry)).size : matches.length;
     const perHundred = (count / context.densityWords) * 100;
+    const found = count === matches.length ? `${count} found` : `${matches.length} found, ${count} different`;
 
     if (!count) return { points: 0, matches: [], detail: "None found." };
-    if (count < minCount || perHundred < minDensity) {
-      return { points: 0, matches: [], detail: `${count} found, which isn't enough to count.` };
+    if (count < minCount || perHundred < minDensity || perHundred <= startAt) {
+      return { points: 0, matches: [], detail: `${found}, which isn't enough to count.` };
     }
     return {
-      points: max * clamp(Math.max(floor, perHundred / fullAt), 0, 1),
+      points: max * clamp(Math.max(floor, (perHundred - startAt) / (fullAt - startAt)), 0, 1),
       matches,
-      detail: `${count} found, or ${round1(perHundred)} per 100 words.`,
+      detail: `${found}, or ${round1(perHundred)} per 100 words.`,
     };
   };
 
@@ -342,8 +394,26 @@ const Detector = (() => {
     };
   }
 
+  function scorePlainWords({ masked, scoredWords }, rules, max, { minWords, enoughAt, fullAt }) {
+    const words = rules.everydayWords;
+    if (!words.length || scoredWords < minWords) {
+      const detail = words.length ? `Only checked in texts of ${minWords} words or more.` : "No everyday words are listed.";
+      return { points: 0, matches: [], detail, measured: false };
+    }
+    const count = [...masked.matchAll(wholeWords(words.map(toPattern)))].length;
+    const perHundred = (count / scoredWords) * 100;
+    return {
+      points: max * clamp((enoughAt - perHundred) / (enoughAt - fullAt), 0, 1),
+      matches: [],
+      detail: `${count} found in ${scoredWords} words. Fewer than ${enoughAt} per 100 words adds points.`,
+      tip: "These are words like “really”, “just” and “so”. Formal writing has few of them too, so don't add them just to lower the score.",
+    };
+  }
+
   const SIGNALS = [
     ["bannedWords", "Overused AI words", byDensity(findBannedWords)],
+    ["formalWords", "Formal AI-style words", byDensity(findFormalWords, { onePerEntry: true })],
+    ["patterns", "AI sentence patterns", byDensity(findPatterns)],
     ["phrases", "Stock phrases", byDensity(findPhrases)],
     ["burstiness", "Similar sentence lengths", scoreBurstiness],
     ["dashes", "Em and en dashes", byDensity(findDashes)],
@@ -353,6 +423,7 @@ const Detector = (() => {
     ["weakVerbs", "Weak verbs", byDensity(findWeakVerbs)],
     ["contractions", "Few contractions", scoreContractions],
     ["boldBullets", "Title bullets", byDensity(findTitleBullets)],
+    ["plainWords", "Few everyday words", scorePlainWords],
   ];
 
   function verdictFor(score, verdicts) {

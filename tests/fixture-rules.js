@@ -6,6 +6,7 @@ module.exports = function makeRules() {
     weights: {
       bannedWords: 10, phrases: 10, dashes: 10, burstiness: 10, transitions: 10,
       contrast: 10, ruleOfThree: 10, weakVerbs: 10, contractions: 10, boldBullets: 10,
+      formalWords: 10, patterns: 10, plainWords: 10,
     },
     tuning: {
       bannedWords: { fullAt: 4 },
@@ -18,6 +19,9 @@ module.exports = function makeRules() {
       weakVerbs: { fullAt: 2 },
       contractions: { minWords: 100, enoughAt: 2 },
       boldBullets: { fullAt: 6, minCount: 3 },
+      formalWords: { startAt: 1, fullAt: 5, minCount: 2 },
+      patterns: { fullAt: 2 },
+      plainWords: { minWords: 120, enoughAt: 2, fullAt: 0 },
     },
     shortTextWords: 40,
     verdicts: [
@@ -31,6 +35,21 @@ module.exports = function makeRules() {
       adjectives: ["seamless", "holistic", "valuable", "dynamic"],
       fixed: ["additionally", "cutting-edge"],
     },
+    formalWords: {
+      verbs: ["resonate"],
+      nouns: ["insight"],
+      adjectives: ["significant"],
+      fixed: ["amid"],
+    },
+    patterns: {
+      afterComma: ["making", "allowing"],
+      itIs: ["important"],
+      theOf: ["importance"],
+      aOf: ["range", "sense"],
+      playsRole: ["major", "vital"],
+      thereAre: ["several"],
+    },
+    everydayWords: ["just", "really"],
     phrases: ["in today's world", "it is worth noting", "in conclusion"],
     transitions: ["furthermore", "additionally", "in addition"],
     weakVerbs: { verbs: ["serve as", "facilitate"], afterToBe: ["designed to"] },

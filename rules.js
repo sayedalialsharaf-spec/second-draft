@@ -2,7 +2,7 @@
 // Edit it, save it, then reload index.html.
 
 const RULES = {
-  // Most points each signal can add. The defaults add up to 100.
+  // Most points each signal can add. Together they can pass 100, but the score stops there.
   // Set a weight to 0 to switch that signal off.
   weights: {
     bannedWords: 25,
@@ -15,6 +15,11 @@ const RULES = {
     weakVerbs: 5,
     contractions: 4,
     boldBullets: 4,
+
+    // Extra points on top of the 100 above, tested on real AI and human writing.
+    formalWords: 45,
+    patterns: 20,
+    plainWords: 6,
   },
 
   // How quickly each signal reaches its full weight.
@@ -34,6 +39,12 @@ const RULES = {
     // Only checked from minWords up. No points once there are enoughAt contractions per 100 words.
     contractions: { minWords: 150, enoughAt: 0.75 },
     boldBullets: { fullAt: 2, minCount: 3 },
+    // startAt = matches per 100 words before points begin. People use these words too, just less often.
+    formalWords: { startAt: 1, fullAt: 2.5, minCount: 2 },
+    patterns: { fullAt: 2 },
+    // Only checked from minWords up. Full points at fullAt everyday words per 100 or fewer,
+    // and none from enoughAt up.
+    plainWords: { minWords: 80, enoughAt: 1, fullAt: 0.2 },
   },
 
   // Below this, the page says "Too short to judge well". It is also the smallest
@@ -75,6 +86,78 @@ const RULES = {
     fixed: ["additionally", "cutting-edge", "ever-evolving"],
   },
 
+  // Normal words that AI tools use far more than people do. A few are fine, so they only
+  // count when there are a lot of them. Grouped and matched like the words above.
+  formalWords: {
+    verbs: [
+      "amplify", "cultivate", "demonstrate", "embody", "emerge", "encompass",
+      "encourage", "engage", "ensure", "evoke", "evolve", "exemplify",
+      "grapple", "hone", "illuminate", "instill", "maintain", "mitigate",
+      "nurture", "prioritize", "promote", "redefine", "reflect", "remain",
+      "resonate", "reveal", "strive", "surpass", "uncover",
+    ],
+    nouns: [
+      "advancement", "challenge", "collaboration", "commitment", "complexity",
+      "dedication", "discourse", "diversity", "dynamics", "essence", "growth",
+      "impact", "implication", "importance", "individual", "insight",
+      "myriad", "outcome", "plethora", "range", "resilience", "significance",
+      "well-being",
+    ],
+    adjectives: [
+      "captivating", "collective", "compelling", "complex", "considerable",
+      "deeper", "diverse", "essential", "evolving", "exceptional",
+      "heightened", "informed", "invaluable", "key", "notable", "nuanced",
+      "ongoing", "overall", "poignant", "potential", "profound", "relevant",
+      "renowned", "significant", "stark", "substantial", "unparalleled",
+      "unwavering", "various", "vital",
+    ],
+    fixed: [
+      "a sense of", "amid", "amidst", "deeply", "increasingly",
+      "particularly", "the need for", "ultimately",
+    ],
+  },
+
+  // Sentence patterns AI tools repeat. Each list fills in the … in the example above it.
+  patterns: {
+    // "It saves time, … work easier."
+    afterComma: [
+      "adding", "allowing", "contributing", "creating", "demonstrating",
+      "driving", "emphasizing", "enabling", "encouraging", "enhancing",
+      "ensuring", "fostering", "giving", "helping", "highlighting",
+      "illustrating", "improving", "increasing", "leading", "making",
+      "marking", "offering", "paving", "promoting", "prompting", "providing",
+      "raising", "reducing", "reflecting", "reinforcing", "resulting",
+      "revealing", "shaping", "showcasing", "signaling", "suggesting",
+      "underlining", "underscoring",
+    ],
+    // "It is … to", "it's also … that"
+    itIs: [
+      "important", "essential", "crucial", "vital", "imperative",
+      "necessary", "advisable", "a good idea",
+    ],
+    // "the … of"
+    theOf: [
+      "importance", "significance", "power", "impact", "complexities",
+      "potential", "nuances", "implications",
+    ],
+    // "a … of", with or without another word first: "a wide range of"
+    aOf: ["sense", "range", "variety", "wealth", "blend", "combination", "array"],
+    // "plays a … role"
+    playsRole: [
+      "crucial", "key", "major", "vital", "important", "significant",
+      "central", "pivotal", "critical", "essential", "big",
+    ],
+    // "There are …"
+    thereAre: ["several", "various", "numerous", "a number of"],
+  },
+
+  // People use these a lot and AI tools rarely do. Very few of them adds a few points.
+  everydayWords: [
+    "very", "really", "just", "so", "quite", "actually", "pretty", "maybe",
+    "got", "get", "gets", "getting", "thing", "things", "lot", "lots",
+    "even", "still", "then",
+  ],
+
   // Matched as written, ignoring capitals. "it is" also matches "it's".
   phrases: [
     "in today's fast-paced world",
@@ -105,6 +188,9 @@ const RULES = {
   transitions: [
     "furthermore", "moreover", "additionally", "subsequently",
     "in addition", "consequently", "as mentioned",
+    "overall", "ultimately", "nonetheless", "nevertheless", "notably",
+    "importantly", "firstly", "secondly", "lastly", "conversely",
+    "in essence",
   ],
 
   weakVerbs: {
@@ -129,7 +215,7 @@ const RULES = {
     "empower": ["help", "let"],
     "enhance": ["improve"],
     "explore": ["look at", "study"],
-    "foster": ["encourage", "build"],
+    "foster": ["build", "support"],
     "garner": ["get", "earn"],
     "harness": ["use"],
     "highlight": ["show", "point out"],
@@ -157,18 +243,18 @@ const RULES = {
 
     "commendable": ["good", "impressive"],
     "comprehensive": ["full", "thorough"],
-    "crucial": ["key", "important"],
+    "crucial": ["important", "main"],
     "dynamic": ["active", "changing"],
     "enduring": ["lasting"],
     "groundbreaking": ["new", "original"],
-    "holistic": ["whole", "overall"],
+    "holistic": ["whole", "complete"],
     "innovative": ["new", "original"],
-    "intricate": ["complex", "detailed"],
+    "intricate": ["detailed", "complicated"],
     "meticulous": ["careful"],
-    "multifaceted": ["complex", "varied"],
+    "multifaceted": ["varied", "complicated"],
     "noteworthy": ["important", "unusual"],
     "paramount": ["most important"],
-    "pivotal": ["key", "important"],
+    "pivotal": ["important", "main"],
     "revolutionary": ["new", "major"],
     "robust": ["strong", "reliable"],
     "seamless": ["smooth"],
