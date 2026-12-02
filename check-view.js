@@ -4,6 +4,8 @@ const CheckView = (() => {
   const { $, element } = UI;
   const output = $("output");
   let beforeJump = () => {};
+  let recheck = () => {};
+  let stale = false;
   let shown = { text: "", matches: [] };
 
   // ---------- highlighted text ----------
@@ -41,8 +43,17 @@ const CheckView = (() => {
     const [first] = marks;
     UI.scrollTo(output, first);
     first.focus({ preventScroll: true });
-    // Scrolling hides the tooltip, so wait until that has happened.
-    requestAnimationFrame(() => UI.showTip(first, tipFor(first)));
+    UI.showTip(first, tipFor(first));
+  }
+
+  // After a fresh check, shows the same words again if they're still there. The nearest one wins.
+  function showLike(old) {
+    const same = shown.matches.filter(
+      (m) => m.category === old.category && m.text.toLowerCase() === old.text.toLowerCase()
+    );
+    if (!same.length) return false;
+    showMatch(same.reduce((a, b) => (Math.abs(b.start - old.start) < Math.abs(a.start - old.start) ? b : a)));
+    return true;
   }
 
   // ---------- signals ----------
@@ -62,7 +73,12 @@ const CheckView = (() => {
         title: "Show in the text",
       });
       let next = 0;
-      hit.addEventListener("click", () => showMatch(matches[next++ % matches.length]));
+      hit.addEventListener("click", () => {
+        const match = matches[next++ % matches.length];
+        // The text has changed since this check, so check it again first.
+        if (stale) recheck(match);
+        else showMatch(match);
+      });
       return hit;
     });
     return element("div", { className: "found", data: { category: signal.id } }, buttons);
@@ -103,6 +119,24 @@ const CheckView = (() => {
     return item;
   }
 
+  // ---------- sentences to fix first ----------
+
+  function drawSpots(text, result) {
+    const spots = Detector.hotSpots(text, result.matches, RULES.abbreviations);
+    $("spots").hidden = !spots.length;
+    const items = spots.map((spot) => {
+      const oneLine = spot.text.replace(/\s+/g, " ");
+      const shown = oneLine.length > 140 ? `${oneLine.slice(0, 137).trimEnd()}…` : oneLine;
+      const button = element("button", { className: "spot", type: "button", title: "Show in the text" }, [
+        element("span", { text: shown }),
+        element("span", { className: "muted", text: UI.count(spot.count, "highlight") }),
+      ]);
+      button.addEventListener("click", () => (stale ? recheck(spot.first) : showMatch(spot.first)));
+      return element("li", {}, [button]);
+    });
+    $("spotList").replaceChildren(...items);
+  }
+
   // ---------- panel ----------
 
   function drawPanel(result) {
@@ -138,19 +172,21 @@ const CheckView = (() => {
     $("change").hidden = false;
   }
 
-  // The matches may have moved after an edit, so they can't be shown until the next check.
-  function setStale(stale) {
-    $("stale").hidden = !stale;
-    for (const hit of $("signals").querySelectorAll(".hit")) hit.disabled = stale;
+  // The matches may have moved after an edit. Clicking one then checks the text again.
+  function setStale(isStale) {
+    stale = isStale;
+    $("stale").hidden = !isStale;
   }
 
   // Redraws the highlights after another tool has used the text area.
   const restoreText = () => drawText(shown.text, shown.matches);
 
   function show(text, result) {
+    stale = false;
     shown = { text, matches: result.matches };
     restoreText();
     drawPanel(result);
+    drawSpots(text, result);
   }
 
   return {
@@ -158,8 +194,12 @@ const CheckView = (() => {
     restoreText,
     drawChange,
     setStale,
+    showLike,
     onJump: (action) => {
       beforeJump = action;
+    },
+    onRecheck: (action) => {
+      recheck = action;
     },
   };
 })();

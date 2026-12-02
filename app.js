@@ -52,6 +52,7 @@
   let beforeReplace = null; // { text, edits }, used by Undo.
   let uncopiedEdits = false; // Typing that would be lost if the page closed.
   let latestFile = 0; // Goes up for each new file, so an older one can't finish late.
+  let lastShownScore = 0; // The latest check score shown, for the button that offers Humanize.
 
   const isSample = () => source !== "mine";
   const isRewriting = () => tool !== "check";
@@ -59,6 +60,22 @@
   const shownText = () => (isRewriting() && showing === "result" ? RewriteView.result() : sourceText());
 
   // ---------- drawing ----------
+
+  // Signals that mark words in the text. The rest are measured over the whole text.
+  const HIGHLIGHTED = new Set([
+    "bannedWords", "formalWords", "patterns", "phrases", "dashes", "transitions",
+    "contrast", "ruleOfThree", "weakVerbs", "boldBullets",
+  ]);
+
+  // Results on unseen writing, from the tests described in the README.
+  const ACCURACY = [
+    "It was tested on about 1,200 texts: real writing by students, website users and journalists, " +
+      "and AI writing from ChatGPT, GPT-4 and GPT-4o. On writing it hadn't seen before, about 7 in 10 AI texts " +
+      "scored 30 or more, and about half scored 60 or more.",
+    "About 1 in 15 human texts also scored 30 or more, and about 1 in 100 scored 60 or more. " +
+      "Short, technical or very formal writing is the most likely to be flagged by mistake. " +
+      "A high score is a reason to look again, not proof that AI wrote it.",
+  ];
 
   // Before there are results, the panel shows what the tool does.
   function drawIdle() {
@@ -70,13 +87,26 @@
 
     if (!isRewriting()) {
       const signals = Detector.analyze("", RULES).signals.filter((signal) => signal.max > 0);
-      const rows = signals.map(({ id, label, max }) =>
-        element("li", {}, [
-          element("span", { className: "row-name" }, [element("span", { className: "swatch", data: { category: id } }), label]),
+      const rows = signals.map(({ id, label, max }) => {
+        const swatch = HIGHLIGHTED.has(id)
+          ? element("span", { className: "swatch", data: { category: id } })
+          : element("span", { className: "swatch measure", title: "Measured over the whole text" });
+        return element("li", {}, [
+          element("span", { className: "row-name" }, [swatch, label]),
           element("span", { className: "row-value muted", text: `up to ${max}` }),
+        ]);
+      });
+      const total = signals.reduce((sum, { max }) => sum + max, 0);
+      const capped = total > 100 ? " Together they can add up to more than 100, but the score stops at 100." : "";
+      idle.append(
+        element("h2", { text: "What adds to your score" }),
+        element("ul", { className: "legend" }, rows),
+        element("p", { className: "muted legend-note", text: `Colored ones are highlighted in your text. The others are measured over the whole text.${capped}` }),
+        element("details", { className: "accuracy" }, [
+          element("summary", { text: "How well does it work?" }),
+          ...ACCURACY.map((text) => element("p", { text })),
         ])
       );
-      idle.append(element("h2", { text: "What adds to your score" }), element("ul", { className: "legend" }, rows));
       return;
     }
     const pairs = examples.map((before) =>
@@ -105,6 +135,7 @@
     const text = shownText();
     $("count").textContent = UI.count(Detector.countWords(text), "word");
     $("copy").hidden = !text.trim() || (isSample() && !isRewriting());
+    $("clear").hidden = !input.value;
   }
 
   const copyLabel = () => (isRewriting() && showing === "result" ? "Copy this version" : "Copy text");
@@ -136,13 +167,14 @@
     $("run").textContent = action;
     $("edit").hidden = editing || isSample();
     $("edit").className = isRewriting() ? "quiet" : "primary";
-    $("use").hidden = editing || isSample() || !isRewriting();
-    $("use").disabled = !$("use").hidden && !RewriteView.hasChanges();
+    // Only offered when there's something to use. The panel says when nothing changed.
+    $("use").hidden = editing || isSample() || !isRewriting() || !RewriteView.hasChanges();
     $("copy").textContent = copyLabel();
 
     const showCheck = !isRewriting() && (!editing || checkedText !== null);
     const showRewrite = isRewriting() && !editing;
     $("checkPanel").hidden = !showCheck;
+    $("next").hidden = !showCheck || !lastShownScore || lastShownScore < RULES.verdicts[1].from;
     $("rewritePanel").hidden = !showRewrite;
     $("idle").hidden = showCheck || showRewrite;
     if (showCheck && !isSample()) CheckView.setStale(input.value !== checkedText);
@@ -173,6 +205,7 @@
     } else {
       RewriteView.closeCard();
       const result = Detector.analyze(text, RULES);
+      lastShownScore = result.score;
       CheckView.show(text, result);
       if (!isSample()) {
         if (lastCheck && lastCheck.text !== text) CheckView.drawChange(lastCheck.result, result);
@@ -184,24 +217,32 @@
     output.scrollTop = scrollTop;
   }
 
-  // On a phone the results are below the text, so bring them into view.
+  // On a phone the results are below the text. A check scrolls to its score. A rewrite stays on
+  // the new text, since that's where its main button is, and the details are just below.
   function revealResults() {
     if (window.matchMedia("(min-width: 60rem)").matches) return;
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.querySelector(".panel").scrollIntoView({ behavior: still ? "auto" : "smooth" });
+    const target = document.querySelector(isRewriting() ? ".sheet" : ".panel");
+    target.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+  }
+
+  const hasText = () => isSample() || input.value.trim() !== "";
+
+  function runFromButton() {
+    // Clears an old message, but keeps one that still offers Undo.
+    if ($("undo").hidden) showMessage("");
+    run();
+    (isRewriting() && !$("use").hidden ? $("use") : $("edit")).focus({ preventScroll: true });
+    revealResults();
   }
 
   $("run").addEventListener("click", () => {
     if (!input.value.trim()) {
-      showError("There's no text yet. Paste some or add a document first.");
+      showError("There's no text yet. Paste some or add a file first.");
       input.focus();
       return;
     }
-    // Clears an old message, but keeps one that still offers Undo.
-    if ($("undo").hidden) showMessage("");
-    run();
-    (isRewriting() && !$("use").disabled ? $("use") : $("edit")).focus({ preventScroll: true });
-    revealResults();
+    runFromButton();
   });
 
   document.addEventListener("keydown", (event) => {
@@ -213,6 +254,13 @@
 
   RewriteView.onChange(() => {
     if (isRewriting() && showing === "result") draw();
+  });
+
+  // A match was clicked after the text changed, so check again and find it.
+  CheckView.onRecheck((match) => {
+    if ($("undo").hidden) showMessage("");
+    run();
+    if (!CheckView.showLike(match)) showMessage(`“${match.text.replace(/\s+/g, " ").trim()}” isn't in your text any more.`);
   });
 
   CheckView.onJump(() => {
@@ -237,6 +285,23 @@
     if (Object.hasOwn(TOOLS, name)) setTool(name);
   }
   window.addEventListener("hashchange", readHash);
+
+  // The tool names look like buttons, so they run the tool on your text, even the one that's open.
+  function openTool(next) {
+    const changed = next !== tool;
+    tool = next;
+    if (window.location.hash !== `#${next}`) window.location.hash = next;
+    if (hasText() && (changed || showing === "edit")) runFromButton();
+    else draw();
+  }
+  for (const link of document.querySelectorAll(".tools a")) {
+    link.addEventListener("click", (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return; // Opening a new tab
+      event.preventDefault();
+      openTool(link.dataset.tool);
+    });
+  }
+  $("fix").addEventListener("click", () => openTool("humanize"));
 
   // ---------- editing ----------
 
@@ -422,6 +487,38 @@
   }
 
   $("add").addEventListener("click", () => $("file").click());
+
+  // ---------- pasting ----------
+
+  const pasteHelp = () =>
+    canHover
+      ? "Your browser didn't let this page read what you copied. Click in the box and press Ctrl+V instead."
+      : "Your phone didn't let this page read what you copied. Press and hold in the box, then tap Paste.";
+
+  $("paste").addEventListener("click", async () => {
+    const thisPaste = ++latestFile;
+    let text;
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      text = null; // Blocked, or the browser can't read the clipboard.
+    }
+    if (thisPaste !== latestFile) return; // Something newer has happened since.
+    if (text === null) {
+      startEditing();
+      showError(pasteHelp());
+      return;
+    }
+    if (!text.trim()) {
+      showError("There's nothing to paste. Copy some text first.");
+      return;
+    }
+    const words = UI.count(Detector.countWords(text), "word");
+    replaceText(text.replace(/\r\n?/g, "\n"), `Pasted ${words}.`, "Undo paste");
+    input.setSelectionRange(0, 0);
+    input.scrollTop = 0;
+    $("run").focus({ preventScroll: true });
+  });
   $("file").addEventListener("change", () => {
     const [file] = $("file").files;
     if (file) addDocument(file);

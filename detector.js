@@ -498,7 +498,20 @@ const Detector = (() => {
     }));
   }
 
-  return { analyze, buildSegments, compare, countWords, maskIgnored, splitSentences, standardDeviation, verdictFor };
+  // The sentences with the most highlights, so you know where to start. Each needs two or more.
+  // Ties stay in reading order.
+  function hotSpots(text, matches, abbreviations = [], limit = 3) {
+    return splitSentences(maskIgnored(text), abbreviations)
+      .map(({ start, end }) => {
+        const inside = matches.filter((m) => m.start >= start && m.start < end).sort((a, b) => a.start - b.start);
+        return { start, end, text: text.slice(start, end), count: inside.length, first: inside[0] };
+      })
+      .filter((sentence) => sentence.count >= 2)
+      .sort((a, b) => b.count - a.count || a.start - b.start)
+      .slice(0, limit);
+  }
+
+  return { analyze, buildSegments, compare, countWords, hotSpots, maskIgnored, splitSentences, standardDeviation, verdictFor };
 })();
 
 if (typeof module !== "undefined") module.exports = Detector;

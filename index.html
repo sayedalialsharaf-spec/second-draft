@@ -35,15 +35,19 @@
     <section class="sheet" aria-label="Your text">
       <div id="toolbar" class="toolbar">
         <input type="file" id="file" accept=".docx,.txt,.md" hidden>
+        <button type="button" id="paste" class="quiet">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 2.5h5v3h-5zM7.5 4H4.5v14h11V4h-3M7.5 10h5M7.5 13.5h5"/></svg>
+          Paste
+        </button>
         <button type="button" id="add" class="quiet">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11 2H5v16h10V6zM11 2v4h4M10 9v6M7 12h6"/></svg>
-          Add document
+          Add file
         </button>
         <button type="button" id="sample" class="quiet">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h8"/></svg>
           Try sample
         </button>
-        <button type="button" id="clear" class="quiet">
+        <button type="button" id="clear" class="quiet" hidden>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>
           Clear
         </button>
@@ -97,6 +101,16 @@
           <p id="ignored" class="muted" hidden></p>
         </div>
         <div id="checkRuler" class="ruler"></div>
+        <p id="next" class="next" hidden>
+          <button type="button" id="fix" class="quiet">
+            Make it sound more natural
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5"/></svg>
+          </button>
+        </p>
+        <div id="spots" class="spots" hidden>
+          <h2>Start with these sentences</h2>
+          <ol id="spotList"></ol>
+        </div>
         <ul id="signals" class="rows"></ul>
       </div>
 
@@ -114,6 +128,7 @@
         <div id="humanizeOptions" class="options">
           <label class="tick"><input type="checkbox" id="contractions"> Use contractions</label>
           <p class="muted">This sounds less formal, so leave it off for formal essays.</p>
+          <p id="contractionNote" class="muted" role="status"></p>
         </div>
         <fieldset id="paraphraseOptions" class="options">
           <legend>How much to change</legend>
@@ -123,6 +138,7 @@
             <label><input type="radio" name="strength" value="3"><span>Strong</span></label>
           </div>
           <button type="button" id="another" class="quiet">Try another version</button>
+          <p id="anotherNote" class="muted" role="status"></p>
         </fieldset>
 
         <ul id="kinds" class="rows"></ul>

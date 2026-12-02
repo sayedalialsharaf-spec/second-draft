@@ -41,8 +41,20 @@ const UI = (() => {
 
   // ---------- tooltips ----------
 
+  let tipTarget = null;
+
+  // True if some of the element is on screen, and inside the box it scrolls in.
+  function inView(target) {
+    if (!target?.isConnected) return false;
+    const rect = target.getBoundingClientRect();
+    if (!rect.width && !rect.height) return false;
+    const box = target.closest(".page")?.getBoundingClientRect() || { top: 0, bottom: window.innerHeight };
+    return rect.bottom > Math.max(box.top, 0) && rect.top < Math.min(box.bottom, window.innerHeight);
+  }
+
   function hideTip() {
     tip.hidden = true;
+    tipTarget = null;
     document.querySelector("[aria-describedby='tip']")?.removeAttribute("aria-describedby");
   }
 
@@ -51,7 +63,16 @@ const UI = (() => {
     tip.replaceChildren(...content);
     tip.hidden = false;
     target.setAttribute("aria-describedby", "tip");
+    tipTarget = target;
     place(tip, target, { pointer });
+  }
+
+  // Keeps a tooltip beside its element as the page scrolls, or when a phone's address bar
+  // slides away. It only hides once the element is out of view.
+  function followTip() {
+    if (!tipTarget) return;
+    if (inView(tipTarget)) place(tip, tipTarget);
+    else hideTip();
   }
 
   // Shows a tooltip for anything in the container that matches the selector.
@@ -81,10 +102,11 @@ const UI = (() => {
       if (target?.matches(":focus-visible")) show(target);
     });
     container.addEventListener("focusout", hideTip);
-    container.addEventListener("scroll", hideTip);
+    container.addEventListener("scroll", followTip);
   }
 
-  window.addEventListener("scroll", hideTip, { passive: true });
+  window.addEventListener("scroll", followTip, { passive: true });
+  window.addEventListener("resize", followTip);
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") hideTip();
   });
@@ -127,5 +149,5 @@ const UI = (() => {
     ruler.setAttribute("aria-valuetext", `${score} out of 100. ${label}.${was}`);
   }
 
-  return { $, element, count, place, scrollTo, showTip, hideTip, addTips, drawRuler };
+  return { $, element, count, place, scrollTo, inView, showTip, hideTip, addTips, drawRuler };
 })();

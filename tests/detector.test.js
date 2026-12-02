@@ -415,6 +415,42 @@ test("with no everyday words listed, nothing is measured", () => {
   assert.equal(signal(filler(150), "plainWords", rules).measured, false);
 });
 
+// ---------- sentences to fix first ----------
+
+const spotsIn = (text, limit) => {
+  const rules = makeRules();
+  const { matches } = Detector.analyze(text, rules);
+  return Detector.hotSpots(text, matches, rules.abbreviations, limit).map((s) => [s.text, s.count]);
+};
+
+test("finds the sentences with the most highlights, busiest first", () => {
+  const text = "We delve into the tapestry. It is fine. Additionally, we leverage a seamless landscape.";
+  // "Additionally" counts twice: it's a banned word and a transition.
+  assert.deepEqual(spotsIn(text), [
+    ["Additionally, we leverage a seamless landscape.", 5],
+    ["We delve into the tapestry.", 2],
+  ]);
+});
+
+test("a sentence with only one highlight isn't listed", () => {
+  assert.deepEqual(spotsIn("We delve here. It is fine."), []);
+});
+
+test("lists three sentences unless told otherwise, in reading order when they tie", () => {
+  const text = "We delve, a tapestry. I delve, a tapestry. You delve, a tapestry. They delve, a tapestry.";
+  assert.deepEqual(spotsIn(text).map(([t]) => t), ["We delve, a tapestry.", "I delve, a tapestry.", "You delve, a tapestry."]);
+  assert.equal(spotsIn(text, 1).length, 1);
+});
+
+test("each listed sentence knows where it is and its first highlight", () => {
+  const text = "It is fine. We delve into the tapestry.";
+  const rules = makeRules();
+  const { matches } = Detector.analyze(text, rules);
+  const [spot] = Detector.hotSpots(text, matches, rules.abbreviations);
+  assert.equal(text.slice(spot.start, spot.end), "We delve into the tapestry.");
+  assert.equal(spot.first.text, "delve");
+});
+
 // ---------- total score and verdict ----------
 
 test("the total is the rounded sum of the signal points", () => {

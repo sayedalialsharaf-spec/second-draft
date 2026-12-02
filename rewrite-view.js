@@ -60,6 +60,7 @@ const RewriteView = (() => {
         return chosen === undefined ? edit : { ...edit, choice: Math.min(chosen, edit.options.length - 1) };
       }),
     };
+    if (!same) $("anotherNote").textContent = "";
     closeCard();
     draw();
   }
@@ -162,7 +163,12 @@ const RewriteView = (() => {
   }
 
   function openCard(id) {
-    const edit = current.edits.find((e) => e.id === id);
+    // The text may have been redrawn since this change was clicked.
+    const edit = current?.edits.find((e) => e.id === id);
+    if (!edit || !markFor(id)) {
+      closeCard();
+      return;
+    }
     const choices = [...edit.options.map((option) => optionLabel(edit, option)), originalLabel(edit)];
     const selected = isOn(edit) ? edit.choice : choices.length - 1;
 
@@ -188,9 +194,18 @@ const RewriteView = (() => {
   }
 
   function jumpTo(id) {
-    UI.scrollTo(output, markFor(id));
-    // Scrolling closes the card, so wait until that has happened.
-    requestAnimationFrame(() => openCard(id));
+    const mark = markFor(id);
+    if (!mark) return;
+    UI.scrollTo(output, mark);
+    openCard(id);
+  }
+
+  // Keeps the card beside its change as the page scrolls, and closes it once the change is out of view.
+  function followCard() {
+    if (card.hidden) return;
+    const mark = openId && markFor(openId);
+    if (UI.inView(mark)) UI.place(card, mark, { below: true });
+    else closeCard();
   }
 
   output.addEventListener("click", (event) => {
@@ -203,9 +218,9 @@ const RewriteView = (() => {
     event.preventDefault();
     openCard(mark.dataset.id);
   });
-  output.addEventListener("scroll", () => closeCard());
-  window.addEventListener("resize", () => closeCard());
-  window.addEventListener("scroll", () => closeCard(), { passive: true });
+  output.addEventListener("scroll", followCard);
+  window.addEventListener("resize", followCard);
+  window.addEventListener("scroll", followCard, { passive: true });
   document.addEventListener("pointerdown", (event) => {
     if (!card.contains(event.target) && !event.target.closest(".change")) closeCard();
   });
@@ -279,6 +294,8 @@ const RewriteView = (() => {
 
     $("humanizeOptions").hidden = tool !== "humanize";
     $("paraphraseOptions").hidden = tool !== "paraphrase";
+    const noContractions = tool === "humanize" && $("contractions").checked && !edits.some((e) => e.kind === "contractions");
+    $("contractionNote").textContent = noContractions ? "There's nowhere to use a contraction in this text." : "";
 
     const openKinds = new Set([...$("kinds").querySelectorAll("details[open]")].map((d) => d.dataset.kind));
     const kinds = Object.keys(KINDS).filter((kind) => edits.some((edit) => edit.kind === kind));
@@ -304,10 +321,14 @@ const RewriteView = (() => {
   $("contractions").addEventListener("change", remake);
   for (const input of document.querySelectorAll("input[name='strength']")) input.addEventListener("change", remake);
   $("another").addEventListener("click", () => {
+    const was = result();
     version++;
     current.touched.clear();
     current.picked.clear();
     remake();
+    const stuck = result() === was;
+    const stronger = strength() < 3 ? " Try a stronger setting." : "";
+    $("anotherNote").textContent = stuck ? `There's no other wording for this text.${stronger}` : "";
   });
 
   return {

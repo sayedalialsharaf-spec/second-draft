@@ -24,9 +24,13 @@ The site is hosted on Netlify and uses the `main` branch. When a change is pushe
 everyone gets it at the same link, usually within a few minutes. They may need to refresh the
 page. Run the tests before you push a change.
 
-## Add a document
+## Paste or add a document
 
-Click **Add document**, or drag a file onto the page. The document's text replaces what's in
+**Paste** puts what you copied into the box. Some browsers ask first, and some don't let a page
+read what you copied. If yours doesn't, the page tells you to paste with Ctrl+V, or by pressing
+and holding on a phone. If there was already text in the box, click **Undo paste** to get it back.
+
+Click **Add file**, or drag a file onto the page. The document's text replaces what's in
 the box. If you already had text there, click **Undo adding file** to get it back. Your original
 file is never changed or uploaded.
 
@@ -42,12 +46,18 @@ file is never changed or uploaded.
 1. **See why:** hover over a highlight, or tap it on a phone. Many words also show plainer
    options in their basic form, so change them to fit: "leveraged" becomes "used".
 2. **Find a match:** click one in the results to see it in your text. If it has a number such as
-   ×2, click again for the next one. After you edit, these buttons stay off until you check again.
+   ×2, click again for the next one. If you've edited the text since, it checks again first, then
+   shows the match, or says it's gone.
 3. **Edit it:** double-click a word to start editing with it selected. With a keyboard, move to a
    highlight with Tab and press Enter. On a phone, use **Edit text**.
 4. **Check again:** you'll see how your score and number of matches changed.
+5. **Fix it:** if the score is 30 or more, **Make it sound more natural** opens Humanize with
+   your text.
 
 Use the score as a guide, not a target. Keep a flagged word if it's the right one.
+
+The tool names at the top (**Check**, **Humanize** and **Paraphrase**) run that tool on your text
+straight away, even the one that's open.
 
 ## Humanize and Paraphrase
 
@@ -83,13 +93,22 @@ page. Keep the quotes around each entry and the commas between them.
 - **Banned words:** put each word in its basic form under `verbs`, `nouns` or `adjectives`.
   Other forms are matched for you, so `delve` also finds "delves" and "delving". Add irregular
   forms such as "wrote" to `fixed`, which matches entries exactly as written.
+- **Formal AI-style words:** `formalWords` works the same way. These are normal words that AI
+  tools use far more than people do, such as "significant" and "insight", so they only add points
+  when there are a lot of them. Don't put a word on both lists.
+- **Sentence patterns:** each list under `patterns` fills the gap in the example above it, such
+  as the words that can follow a comma in ", making it easier".
+- **Everyday words:** `everydayWords` lists words such as "really" and "just". People use these a
+  lot and AI tools rarely do, so having very few of them adds a few points.
 - **Phrases, transitions and weak verbs:** add or remove entries in the list with that name.
 - **Plainer options:** `suggestions` holds the options shown for each word or phrase. Write the
   word or phrase exactly as it appears in its list. Options don't affect the score.
 - **Weights:** `weights` sets the most points each signal can add. Use 0 to switch one off.
-  If you want the top score to stay at 100, keep the total at 100.
+  The first ten add up to 100. The three newer ones add extra points on top, and the score
+  stops at 100.
 - **Strictness:** `tuning` sets how quickly points build up. `fullAt: 5` means 5 matches per
-  100 words earn full points. A lower number is stricter.
+  100 words earn full points. A lower number is stricter. `startAt` is how many matches per
+  100 words a signal allows before points begin.
 - **Verdicts:** `verdicts` sets the score where each verdict starts.
 
 **Humanize and Paraphrase** use `rewrites.js`:
@@ -117,13 +136,36 @@ page. Keep the quotes around each entry and the commas between them.
   scoring leave it out too.
 - Rule of three needs a comma before "and" or "or", as in "A, B, and C". It's only flagged
   when there are at least 3 of these lists, and at least 1 per 100 words.
-- Contractions are only checked in texts of 150 words or more, and sentence variety needs at
-  least 5 full sentences.
+- Contractions are only checked in texts of 150 words or more, everyday words in texts of 80
+  words or more, and sentence variety needs at least 5 full sentences.
+- Formal AI-style words count each word once, however often it comes up. A word you keep using
+  is probably your topic, not a sign of AI.
 - Humanize and Paraphrase compare scores using only the signals that could be measured in both
   versions, and say if one was left out. Check tells you when its score can't be fairly compared
   with your last one.
 
 You can change the numbers above in `rules.js`.
+
+## How well it works
+
+The three newer signals and their settings were chosen by testing on about 1,200 texts. The
+human writing was from before ChatGPT existed or came from research collections: student essays
+(including students writing in a second language), research abstracts, website answers, news
+and encyclopedia articles. The AI writing came from ChatGPT, GPT-4 and GPT-4o. Half of each set
+was kept back and only used once the settings were chosen.
+
+On that unseen half:
+
+| | Before | Now |
+| --- | --- | --- |
+| AI texts scoring 30 or more | 10% | 72% |
+| AI texts scoring 60 or more | 0% | 47% |
+| Human texts scoring 30 or more | 0% | 6% |
+| Human texts scoring 60 or more | 0% | 1% |
+
+Most of the human texts it flagged were short or very technical. Short answers from ChatGPT were
+the hardest to catch. It hasn't been tested on newer AI tools, so it may do worse on those.
+None of that writing is included here. The tests use texts written for this app.
 
 ## Run the tests
 
@@ -141,6 +183,8 @@ node --test
   list on purpose, a test here may need updating.
 - `ai-texts.js` has realistic AI-style writing. The tests check that Humanize changes most of its
   sentences, so it can't pass just by working on the built-in sample.
+- `check-texts.js` has more AI-style writing, which Check must flag, and human-style writing
+  (plain, formal and from a second-language writer), which it must not.
 - `docreader.test.js` tests reading documents and the messages for files it can't read.
 
 ## Files
