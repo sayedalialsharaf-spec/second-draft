@@ -83,7 +83,8 @@
     if (idle.dataset.tool === tool) return;
     idle.dataset.tool = tool;
     const { start, note, examples, rewrite } = TOOLS[tool];
-    idle.replaceChildren(element("p", { className: "start", text: start }));
+    // On a touch screen you tap, not click.
+    idle.replaceChildren(element("p", { className: "start", text: canHover ? start : start.replace("click", "tap") }));
 
     if (!isRewriting()) {
       const signals = Detector.analyze("", RULES).signals.filter((signal) => signal.max > 0);
