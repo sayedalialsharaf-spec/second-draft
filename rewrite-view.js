@@ -7,6 +7,7 @@ const RewriteView = (() => {
   const { abbreviations } = RULES;
 
   const KINDS = {
+    leftovers: "Chatbot leftovers",
     words: "Word choice",
     phrases: "Phrases",
     openers: "Sentence openers",

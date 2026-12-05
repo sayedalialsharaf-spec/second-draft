@@ -39,6 +39,7 @@
 [data-category="weakVerbs"] { --fill: light-dark(#e2d8c9, #55483a); --edge: light-dark(#7c6442, #cfb48e); }
 [data-category="boldBullets"] { --fill: light-dark(#b0ebe5, #0f5751); --edge: light-dark(#0b7a72, #5fd3c8); }
 [data-category="formalWords"] { --fill: light-dark(#fde2c0, #5c3d17); --edge: light-dark(#a8640c, #f2b36a); }
+[data-category="chatbotLeftovers"] { --fill: light-dark(#ffc9c4, #6e2320); --edge: light-dark(#bf1e14, #ff8f86); }
 [data-category="patterns"] { --fill: light-dark(#f5d2ef, #5e2856); --edge: light-dark(#a1328f, #ee9fe0); }
 
 /* Keeps room for the scrollbar, so the text doesn't rewrap when results appear. */

@@ -64,14 +64,14 @@
   // Signals that mark words in the text. The rest are measured over the whole text.
   const HIGHLIGHTED = new Set([
     "bannedWords", "formalWords", "patterns", "phrases", "dashes", "transitions",
-    "contrast", "ruleOfThree", "weakVerbs", "boldBullets",
+    "contrast", "ruleOfThree", "weakVerbs", "boldBullets", "chatbotLeftovers",
   ]);
 
   // Results on unseen writing, from the tests described in the README.
   const ACCURACY = [
     "It was tested on about 1,200 texts: real writing by students, website users and journalists, " +
-      "and AI writing from ChatGPT, GPT-4 and GPT-4o. On writing it hadn't seen before, about 7 in 10 AI texts " +
-      "scored 30 or more, and about half scored 60 or more.",
+      "and AI writing from ChatGPT, GPT-4, GPT-4o, Gemma, Llama, Mistral, Qwen and Yi. On writing it hadn't seen " +
+      "before, 7 to 9 in 10 AI texts scored 30 or more, and about half scored 60 or more.",
     "About 1 in 15 human texts also scored 30 or more, and about 1 in 100 scored 60 or more. " +
       "Short, technical or very formal writing is the most likely to be flagged by mistake. " +
       "A high score is a reason to look again, not proof that AI wrote it.",

@@ -20,6 +20,25 @@ function table(name, run, cases) {
 }
 const unchanged = (texts) => texts.map((text) => [text, text]);
 
+// ---------- chatbot leftovers ----------
+
+table("removes markdown copied from a chatbot", humanize, [
+  ["## The plan\nWe **really** like it.\n---\nThe end.", "The plan\nWe really like it.\nThe end."],
+  ["- **Speed:** it is fast.", "- Speed: it is fast."],
+]);
+
+table("leaves other asterisks and hyphens alone", humanize, unchanged([
+  "Use *care* here.",
+  "Then 5 * 3 = 15.",
+  "A well-known - and odd - fact.",
+]));
+
+test("removing bold counts as one change, with both pairs of asterisks", () => {
+  const edits = humanizeEdits("We **really** like it.").filter((e) => e.kind === "leftovers");
+  assert.equal(edits.length, 2);
+  assert.equal(new Set(edits.map((e) => e.group)).size, 1);
+});
+
 // ---------- verbs ----------
 
 table("verb forms carry over", humanize, [

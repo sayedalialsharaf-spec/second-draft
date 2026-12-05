@@ -404,14 +404,51 @@ const Rewriter = ((Detector) => {
     const wanted = new Set(phrases.map(letters));
     return doc.sentences
       .filter((sentence) => wanted.has(letters(sentence.text)))
+      .map(({ start, end, text }) => {
+        // Mid-line, take the space before it. At the start of a line, take the space after it instead.
+        const before = doc.masked.slice(0, start);
+        const atLineStart = /(?:^|\n)[^\S\n]*$/.test(before);
+        const after = atLineStart ? doc.masked.slice(end).match(/^[^\S\n]*/)[0].length : 0;
+        return { start: atLineStart ? start : start - before.match(/[^\S\n]*$/)[0].length, end: end + after, text };
+      })
       .map(({ start, end, text }) => ({
-        start: start - doc.masked.slice(0, start).match(/[^\S\n]*$/)[0].length,
+        start,
         end,
         options: [option("")],
         entry: letters(text),
         kind: "phrases",
         reason: "A stock sign-off.",
       }));
+  }
+
+  // ---------- chatbot leftovers ----------
+
+  // Markdown that comes along when text is copied from a chatbot: **bold**, # headings and --- lines.
+  function findMarkdown(doc) {
+    const reason = "Markdown copied from a chatbot. It shows up as symbols in a normal document.";
+    const edits = [];
+    for (const hit of doc.masked.matchAll(/\*\*(?=\S)[^*\n]{1,80}?(?<=\S)\*\*/g)) {
+      const close = hit.index + hit[0].length - 2;
+      const shared = {
+        kind: "leftovers", entry: "**", reason, group: `bold-${hit.index}`,
+        labels: { on: "Remove the asterisks", off: "Keep the asterisks" },
+      };
+      edits.push({ ...shared, start: hit.index, end: hit.index + 2, options: [option("")] });
+      edits.push({ ...shared, start: close, end: close + 2, options: [option("")] });
+    }
+    for (const hit of doc.masked.matchAll(/^([^\S\n]*#{1,6}[^\S\n]+)(?=\S)/gm)) {
+      edits.push({
+        start: hit.index, end: hit.index + hit[1].length, options: [option("")], kind: "leftovers", entry: "#", reason,
+        labels: { on: "Remove the # marks", off: "Keep the # marks" },
+      });
+    }
+    for (const hit of doc.masked.matchAll(/^[^\S\n]*(?:-{3,}|\*{3,}|_{3,})[^\S\n]*(?:\n|$)/gm)) {
+      edits.push({
+        start: hit.index, end: hit.index + hit[0].length, options: [option("")], kind: "leftovers", entry: "---", reason,
+        labels: { on: "Remove the line", off: "Keep the line" },
+      });
+    }
+    return edits;
   }
 
   // ---------- weak verbs ----------
@@ -867,6 +904,7 @@ const Rewriter = ((Detector) => {
       ...findSentenceCuts(doc, lists.cutSentences || []),
       ...findToBe(doc, lists.toBe || {}, grammar),
       ...findDirectVerbs(doc, lists.directVerb || [], lists.verbs, grammar),
+      ...findMarkdown(doc),
       ...findDashes(doc),
       ...findContrasts(doc),
       ...(contractions ? findContractions(doc) : []),

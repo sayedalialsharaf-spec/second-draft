@@ -201,6 +201,8 @@ for (const text of [
   "The challenge is to start.",
   "Many questions remain.",
   "We gained insight into the problem.",
+  // "set" is the same in the past and present, so the right form of "lead" isn't clear.
+  "This set the stage for change.",
 ]) {
   test(`the humanizer leaves this alone: ${text}`, () => assert.equal(humanized(text), text));
 }
@@ -228,6 +230,10 @@ for (const [before, after] of [
   ["It has an extensive network.", "It has a broad network."],
   ["As a result, many individuals left.", "So, many people left."],
   ["As a result, we left.", "So we left."],
+  ["Certainly! Here it is.", "Here it is."],
+  ["It works. I hope this helps!", "It works."],
+  ["It sets the stage for change.", "It leads to change."],
+  ["The statue stands as a testament to their work.", "The statue is proof of their work."],
   ["The outcomes were good.", "The results were good."],
   ["It has implications for schools.", "It has consequences for schools."],
   ["We faced many challenges.", "We faced many problems."],

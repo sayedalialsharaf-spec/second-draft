@@ -415,6 +415,53 @@ test("with no everyday words listed, nothing is measured", () => {
   assert.equal(signal(filler(150), "plainWords", rules).measured, false);
 });
 
+// ---------- 14. chatbot leftovers ----------
+
+test("flags things a chatbot says to the person using it", () => {
+  assert.deepEqual(found("Certainly! Here it is. As an AI language model, I can't.", "chatbotLeftovers"), [
+    "Certainly!",
+    "As an AI language model",
+  ]);
+});
+
+test("doesn't flag the same words used normally", () => {
+  assert.deepEqual(found("Certainly, we left. I study how an AI model works.", "chatbotLeftovers"), []);
+});
+
+test("flags placeholders left to fill in, but not citations or notes", () => {
+  assert.deepEqual(found("Sincerely, [Your Name] from [Company Name]. See [1] and [sic].", "chatbotLeftovers"), [
+    "[Your Name]",
+    "[Company Name]",
+  ]);
+});
+
+test("flags markdown: headings, bold and dividing lines", () => {
+  const text = "## The plan\nWe like **this part** a lot.\n---\nThe end.";
+  assert.deepEqual(found(text, "chatbotLeftovers"), ["## The plan", "**this part**", "---"]);
+});
+
+test("doesn't flag single asterisks, sums or a hyphen", () => {
+  assert.deepEqual(found("Use *care*. 5 * 3 = 15. A well-known - and odd - fact.", "chatbotLeftovers"), []);
+});
+
+test("flags emoji at the start of a heading or list item", () => {
+  assert.deepEqual(found("- ✅ Fast to set up\n- 🚀 Cheap to run", "chatbotLeftovers"), ["✅", "🚀"]);
+});
+
+test("flags tracking codes a chatbot adds to links", () => {
+  assert.deepEqual(found("See https://example.org/page?utm_source=chatgpt.com for more.", "chatbotLeftovers"), [
+    "utm_source=chatgpt.com",
+  ]);
+});
+
+test("one leftover earns a good share of the points, even in a long text", () => {
+  assert.equal(signal(`Certainly! ${filler(300)}`, "chatbotLeftovers").points, 6);
+});
+
+test("markdown inside a code block is ignored", () => {
+  assert.deepEqual(found("Before\n```\n## Not a heading\n```\nAfter", "chatbotLeftovers"), []);
+});
+
 // ---------- sentences to fix first ----------
 
 const spotsIn = (text, limit) => {

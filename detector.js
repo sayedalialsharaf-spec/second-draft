@@ -330,6 +330,35 @@ const Detector = (() => {
     ];
   }
 
+  // Things people almost never leave in their own writing, but often paste from a chatbot.
+  function findLeftovers({ masked }, rules) {
+    const { phrases = [], placeholders = [], traces = [] } = rules.chatbotLeftovers || {};
+    const lineStart = "(?<=^[^\\S\\n]*)";
+    const markdown = "Markdown copied from a chatbot. It shows up as symbols in a normal document, so take it out.";
+    const found = [
+      ...findAll(masked, new RegExp(`${lineStart}#{1,6}[^\\S\\n]+[^\\n]*\\S`, "gmu"), markdown),
+      ...findAll(masked, /\*\*(?=\S)[^*\n]{1,80}?(?<=\S)\*\*/gu, markdown),
+      ...findAll(masked, new RegExp(`${lineStart}(?:-{3,}|\\*{3,}|_{3,})(?=[^\\S\\n]*$)`, "gmu"), markdown),
+      ...findAll(
+        masked,
+        new RegExp(`(?<=^[^\\S\\n]*(?:[-*•+][^\\S\\n]+|#{1,6}[^\\S\\n]+)?)\\p{Extended_Pictographic}`, "gmu"),
+        "Chatbots often start a line with an emoji. Try taking it out."
+      ),
+    ];
+    if (phrases.length) {
+      found.push(...findAll(masked, wholeWords(phrases.map(toPattern)), "Something a chatbot says to the person using it. Take it out."));
+    }
+    if (placeholders.length) {
+      const words = placeholders.map(toPattern).join("|");
+      const regex = new RegExp(`\\[[^\\S\\n]*(?:${words})[^\\]\\n]{0,40}\\]`, "giu");
+      found.push(...findAll(masked, regex, "A placeholder left to fill in. Put in the real detail."));
+    }
+    if (traces.length) {
+      found.push(...findAll(masked, wholeWords(traces.map(toPattern)), "A tracking code that chatbots add to links. Take it out of the link."));
+    }
+    return found;
+  }
+
   function findTitleBullets({ masked }) {
     const indent = "(?<=^[^\\S\\n]*)";
     const marker = "(?:[\\-*•+–]|\\d+[.)])[^\\S\\n]+";
@@ -423,6 +452,7 @@ const Detector = (() => {
     ["weakVerbs", "Weak verbs", byDensity(findWeakVerbs)],
     ["contractions", "Few contractions", scoreContractions],
     ["boldBullets", "Title bullets", byDensity(findTitleBullets)],
+    ["chatbotLeftovers", "Chatbot leftovers", byDensity(findLeftovers)],
     ["plainWords", "Few everyday words", scorePlainWords],
   ];
 

@@ -52,7 +52,8 @@ file is never changed or uploaded.
    highlight with Tab and press Enter. On a phone, use **Edit text**.
 4. **Check again:** you'll see how your score and number of matches changed.
 5. **Fix it:** if the score is 30 or more, **Make it sound more natural** opens Humanize with
-   your text.
+   your text. Humanize also removes markdown copied from a chatbot, and cuts "Certainly!" and
+   "I hope this helps".
 
 Use the score as a guide, not a target. Keep a flagged word if it's the right one.
 
@@ -98,6 +99,11 @@ page. Keep the quotes around each entry and the commas between them.
   when there are a lot of them. Don't put a word on both lists.
 - **Sentence patterns:** each list under `patterns` fills the gap in the example above it, such
   as the words that can follow a comma in ", making it easier".
+- **Chatbot leftovers:** `chatbotLeftovers` has things people almost never leave in their own
+  work: what a chatbot says to you ("Certainly!", "As an AI language model"), placeholders such as
+  "[Your Name]", and tracking codes such as `utm_source=chatgpt.com`. Markdown (`#` headings,
+  `**bold**`, `---` lines) and emoji at the start of a line are found for you. One leftover earns
+  about 15 of its 45 points, and several together can reach all 45.
 - **Everyday words:** `everydayWords` lists words such as "really" and "just". People use these a
   lot and AI tools rarely do, so having very few of them adds a few points.
 - **Phrases, transitions and weak verbs:** add or remove entries in the list with that name.
@@ -166,6 +172,33 @@ On that unseen half:
 Most of the human texts it flagged were short or very technical. Short answers from ChatGPT were
 the hardest to catch. It hasn't been tested on newer AI tools, so it may do worse on those.
 None of that writing is included here. The tests use texts written for this app.
+
+### Signs from Wikipedia
+
+Wikipedia's editors keep a guide called
+[Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing). Each sign
+from it that fits essays and letters was tested on the same writing as above. Only those that
+were clearly more common in AI writing, and rare in people's writing, were added:
+
+- **Added:** chatbot leftovers (markdown, placeholders, chatbot phrases and tracking codes), the
+  phrases "stands as", "set the stage for", "nestled" and "despite these challenges", and the words
+  "intricacies" and "deep dive".
+- **Left out on purpose:** curly quotes (“ ”), because Word adds them for you and they were in
+  almost every human news article tested; Wikipedia's newest AI words such as "matters",
+  "practical", "quietly" and "steady", which real students used just as much; and signs that only
+  apply to Wikipedia articles, such as broken citations.
+
+Then everything was checked once more on fresh writing it had never seen: news articles by
+GPT-4o, Gemma, Llama, Mistral, Qwen and Yi, plus human news articles and student essays.
+
+| | Before | Now |
+| --- | --- | --- |
+| AI texts scoring 30 or more | 77% | 86% |
+| AI texts scoring 60 or more | 40% | 52% |
+| Human texts scoring 30 or more | 0% | 0% |
+
+Only 98 human texts were in that fresh set, so the larger check above is the better guide to how
+often people get flagged.
 
 ## Run the tests
 

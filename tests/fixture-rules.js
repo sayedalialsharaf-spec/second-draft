@@ -6,7 +6,7 @@ module.exports = function makeRules() {
     weights: {
       bannedWords: 10, phrases: 10, dashes: 10, burstiness: 10, transitions: 10,
       contrast: 10, ruleOfThree: 10, weakVerbs: 10, contractions: 10, boldBullets: 10,
-      formalWords: 10, patterns: 10, plainWords: 10,
+      formalWords: 10, patterns: 10, plainWords: 10, chatbotLeftovers: 10,
     },
     tuning: {
       bannedWords: { fullAt: 4 },
@@ -22,6 +22,7 @@ module.exports = function makeRules() {
       formalWords: { startAt: 1, fullAt: 5, minCount: 2 },
       patterns: { fullAt: 2 },
       plainWords: { minWords: 120, enoughAt: 2, fullAt: 0 },
+      chatbotLeftovers: { fullAt: 2, floor: 0.6 },
     },
     shortTextWords: 40,
     verdicts: [
@@ -50,6 +51,11 @@ module.exports = function makeRules() {
       thereAre: ["several"],
     },
     everydayWords: ["just", "really"],
+    chatbotLeftovers: {
+      phrases: ["certainly!", "as an ai language model"],
+      placeholders: ["your", "company"],
+      traces: ["utm_source=chatgpt.com"],
+    },
     phrases: ["in today's world", "it is worth noting", "in conclusion"],
     transitions: ["furthermore", "additionally", "in addition"],
     weakVerbs: { verbs: ["serve as", "facilitate"], afterToBe: ["designed to"] },

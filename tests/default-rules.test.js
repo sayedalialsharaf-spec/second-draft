@@ -56,8 +56,42 @@ test("the ten original weights are unchanged and add up to 100", () => {
   assert.equal(Object.values(original).reduce((a, b) => a + b, 0), 100);
 });
 
-test("the three newer signals add extra points on top", () => {
-  for (const id of ["formalWords", "patterns", "plainWords"]) assert.ok(RULES.weights[id] > 0, id);
+test("the newer signals add extra points on top", () => {
+  for (const id of ["formalWords", "patterns", "plainWords", "chatbotLeftovers"]) assert.ok(RULES.weights[id] > 0, id);
+});
+
+// ---------- signs from Wikipedia's "Signs of AI writing" ----------
+
+test("chatbot leftovers from Wikipedia's list are caught", () => {
+  for (const text of [
+    "Certainly! Here it is.", "Of course! Here it is.", "As an AI language model, I can't.",
+    "As of my last knowledge update, it was open.", "Would you like me to shorten it?",
+    "Is there anything else I can help with?", "Here's a revised version.", "Dear [Hiring Manager's Name],",
+    "Thanks, [Your Name]", "See example.org/a?utm_source=chatgpt.com today.",
+  ]) {
+    assert.ok(found(text, "chatbotLeftovers").length > 0, text);
+  }
+});
+
+test("stock phrases from Wikipedia's list are caught", () => {
+  for (const phrase of ["stands as", "set the stage for", "sets the stage for", "setting the stage for", "nestled", "despite these challenges"]) {
+    assert.deepEqual(found(`x ${phrase} x`, "phrases"), [phrase]);
+  }
+});
+
+test("more overused words from Wikipedia's list are caught", () => {
+  for (const word of ["intricacies", "deep dive"]) assert.deepEqual(found(`x ${word} x`, "bannedWords"), [word]);
+});
+
+test("curly quotes don't change the score, since Word adds them for you", () => {
+  const straight = "I don't think it's \"fine\" yet, but we'll see what Sam's teacher says about it tomorrow.";
+  const curly = straight.replace(/'/g, "’").replace(/"([^"]*)"/g, "“$1”");
+  assert.equal(Detector.analyze(curly, RULES).score, Detector.analyze(straight, RULES).score);
+});
+
+test("everyday uses of Wikipedia's newest AI words aren't flagged", () => {
+  const text = "It matters to me. The plan is practical, and she quietly made steady progress.";
+  assert.deepEqual(Detector.analyze(text, RULES).matches.map((m) => m.text), []);
 });
 
 test("openers that AI tools overuse are caught", () => {

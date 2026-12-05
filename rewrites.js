@@ -290,6 +290,12 @@ const REWRITES = {
       whilst: ["while"],
 
       increasingly: ["more and more"],
+      intricacies: ["details"],
+      nestled: ["set"],
+      "deep dive": ["close look"],
+      "despite these challenges": ["even so"],
+      "sets the stage for": ["leads to"],
+      "setting the stage for": ["opening the door to"],
       particularly: ["especially"],
       "deeper understanding": ["better understanding"],
       "informed decision": ["good decision"],
@@ -482,11 +488,12 @@ const REWRITES = {
       "it goes without saying",
     ],
     // Cut when they're the whole sentence.
-    cutSentences: ["i hope this helps"],
+    cutSentences: ["i hope this helps", "certainly", "great question"],
     // Replaced with the right form of "to be", plus the words on the right.
     toBe: {
       "serve as": "",
       "act as": "",
+      "stand as": "",
       "play a crucial role in": "a big part of",
       "play a key role in": "a big part of",
       "play a pivotal role in": "a big part of",
@@ -728,6 +735,7 @@ const REWRITES = {
       take: ["takes", "took", "taken", "taking"],
       think: ["thinks", "thought", "thought", "thinking"],
       become: ["becomes", "became", "become", "becoming"],
+      stand: ["stands", "stood", "stood", "standing"],
       undergo: ["undergoes", "underwent", "undergone", "undergoing"],
       understand: ["understands", "understood", "understood", "understanding"],
       undertake: ["undertakes", "undertook", "undertaken", "undertaking"],

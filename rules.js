@@ -20,6 +20,7 @@ const RULES = {
     formalWords: 45,
     patterns: 20,
     plainWords: 6,
+    chatbotLeftovers: 45,
   },
 
   // How quickly each signal reaches its full weight.
@@ -45,6 +46,8 @@ const RULES = {
     // Only checked from minWords up. Full points at fullAt everyday words per 100 or fewer,
     // and none from enoughAt up.
     plainWords: { minWords: 80, enoughAt: 1, fullAt: 0.2 },
+    // One leftover earns floor x the weight (about 15 points), in a text of any length.
+    chatbotLeftovers: { fullAt: 2, floor: 0.34 },
   },
 
   // Below this, the page says "Too short to judge well". It is also the smallest
@@ -83,7 +86,7 @@ const RULES = {
       "robust", "seamless", "transformative", "valuable", "vibrant",
     ],
     // Matched exactly as written.
-    fixed: ["additionally", "cutting-edge", "ever-evolving"],
+    fixed: ["additionally", "cutting-edge", "ever-evolving", "intricacies", "deep dive"],
   },
 
   // Normal words that AI tools use far more than people do. A few are fine, so they only
@@ -182,7 +185,40 @@ const RULES = {
     "drive meaningful impact",
     "bridging the gap",
     "i hope this helps",
+
+    // From Wikipedia's "Signs of AI writing", kept because they passed testing on real writing.
+    "stands as",
+    "set the stage for",
+    "sets the stage for",
+    "setting the stage for",
+    "nestled",
+    "despite these challenges",
   ],
+
+  // From Wikipedia's "Signs of AI writing". People almost never leave these in their own work.
+  // Markdown (# headings, **bold**, --- lines) and emoji at the start of a line are found for you.
+  chatbotLeftovers: {
+    // Matched as written, ignoring capitals.
+    phrases: [
+      "certainly!", "of course!", "great question!", "you're absolutely right",
+      "i hope this helps", "would you like me to", "is there anything else i can",
+      "here's a revised", "here is a revised", "here's an improved", "here is an improved",
+      "here's a polished", "here is a polished", "here's a more", "here is a more",
+      "as an ai language model", "as a large language model", "as an ai,",
+      "my knowledge cutoff", "as of my last knowledge update", "as of my last training update",
+      "up to my last training update", "i don't have personal opinions", "i don't have personal experiences",
+    ],
+    // Square brackets that start with one of these are a placeholder: [Your Name], [Company Name].
+    placeholders: [
+      "your", "insert", "company", "recipient", "hiring", "job title", "position", "date",
+      "name", "address", "phone", "email", "school", "university", "city", "industry", "specific",
+    ],
+    // Bits of links and citations that chatbots leave behind.
+    traces: [
+      "utm_source=chatgpt.com", "utm_source=openai", "utm_source=copilot.com", "referrer=grok.com",
+      "oaicite", "contentreference", "turn0search", "†source",
+    ],
+  },
 
   // Only flagged at the start of a sentence.
   transitions: [
@@ -265,6 +301,8 @@ const RULES = {
     "additionally": ["also"],
     "cutting-edge": ["latest", "modern"],
     "ever-evolving": ["changing"],
+    "intricacies": ["details"],
+    "deep dive": ["close look"],
 
     "serve as": ["is", "was"],
     "act as": ["is", "was"],
