@@ -288,6 +288,7 @@ mark.current, .change.open { outline: 2px solid var(--pen); outline-offset: 1px;
 .panel { min-width: 0; scroll-margin-top: 1rem; }
 .verdict { font: 700 clamp(2rem, 1.6rem + 1.2vw, 2.75rem)/1.1 var(--display); letter-spacing: -0.02em; }
 .score { margin-top: 0.5rem; font-size: 1.125rem; }
+.stats { margin-top: 0.25rem; }
 .score strong { font-size: 1.5rem; }
 .score strong, .score span { font-variant-numeric: tabular-nums; }
 .warning { margin-top: 0.25rem; color: var(--warn); font-weight: 600; }

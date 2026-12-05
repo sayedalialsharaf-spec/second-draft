@@ -1,5 +1,6 @@
-// Gets the text out of .docx, .txt and .md files. Nothing is uploaded and no library is needed.
-// A .docx file is a zip that holds its main text as XML.
+// Gets the text out of .docx, .pdf, .txt and .md files. Nothing is uploaded.
+// A .docx file is a zip that holds its main text as XML. PDFs are read with Mozilla's PDF.js,
+// which is in vendor/pdfjs and only loaded when a PDF is added.
 
 const DocReader = (() => {
   // An error whose message can be shown to the person using the page.
@@ -132,6 +133,163 @@ const DocReader = (() => {
     }
   }
 
+  // ---------- PDF ----------
+
+  const PDF = {
+    notPdf: "This file doesn't look like a PDF. Try saving it as a PDF again, or copy and paste the text.",
+    password: "This PDF has a password. Save a copy without one, or copy and paste the text.",
+    damaged: "This PDF seems to be damaged. Save a new copy and add that, or copy and paste the text.",
+    scan: "There's no text in this PDF, so it's probably a scan or a picture. Copy the text from the original document instead.",
+    fromFile: "PDFs can only be added on the website, not when this page is opened from a file. Copy and paste the text instead.",
+    noReader: "The PDF reader didn't load. Check your connection, reload the page and try again.",
+  };
+  const ENDS_SENTENCE = /[.!?:;"”’)]$/u;
+  const BULLET = /^[•●▪◦‣■□➢►]\s*/u;
+  const LIST_ITEM = /^(?:[•●▪◦‣■□➢►]|[-–]\s|\d{1,2}[.)]\s)/u;
+  const PAGE_NUMBER = /^(?:page\s+)?\d{1,4}(?:\s*(?:of|\/)\s*\d{1,4})?$/i;
+
+  // Groups the pieces of text on one page into lines, in the order the PDF lists them.
+  function linesOf(items) {
+    const lines = [];
+    let line = null;
+    for (const item of items) {
+      if (!item.str || !item.str.trim()) {
+        if (line && item.str) line.text += item.str; // A space between two pieces.
+        if (line && item.hasEOL) line.ended = true;
+        continue;
+      }
+      const height = item.height || 10;
+      const sameLine = line && !line.ended && Math.abs(item.y - line.y) <= Math.max(height, line.height) * 0.5;
+      if (!sameLine) {
+        line = { text: "", left: item.x, right: item.x, y: item.y, height, ended: false };
+        lines.push(line);
+      }
+      // A visible gap between two pieces on a line is a space.
+      const gap = item.x - line.right;
+      if (line.text && !/\s$/.test(line.text) && !/^\s/.test(item.str) && gap > height * 0.15) line.text += " ";
+      line.text += item.str;
+      line.right = Math.max(line.right, item.x + (item.width || 0));
+      line.height = Math.max(line.height, height);
+      if (item.hasEOL) line.ended = true;
+    }
+    return lines
+      .map((l) => ({ ...l, text: l.text.replace(/\s+/g, " ").trim() }))
+      .filter((l) => l.text && !PAGE_NUMBER.test(l.text));
+  }
+
+  // Headers and footers repeat in the same place on most pages, with only the numbers changing.
+  function withoutRunningHeaders(pagesOfLines) {
+    if (pagesOfLines.length < 2) return pagesOfLines;
+    const keyOf = (line) => `${Math.round(line.y / 6)}|${line.text.toLowerCase().replace(/\d+/g, "#")}`;
+    const seen = new Map();
+    for (const lines of pagesOfLines) {
+      for (const key of new Set(lines.map(keyOf))) seen.set(key, (seen.get(key) || 0) + 1);
+    }
+    const needed = Math.max(2, Math.ceil(pagesOfLines.length / 2));
+    return pagesOfLines.map((lines) => lines.filter((line) => seen.get(keyOf(line)) < needed));
+  }
+
+  // "well-" at the end of a line and "known" on the next make "well-known".
+  const joinLines = (a, b) => (/\p{L}-$/u.test(a) ? a + b : `${a} ${b}`);
+
+  // Turns the pieces of text on each page into paragraphs, separated by blank lines.
+  // Each piece is { str, x, y, width, height, hasEOL }, with y measured up from the bottom of the page.
+  function pdfPagesToText(pages) {
+    const paragraphs = [];
+    let current = null;
+    for (const lines of withoutRunningHeaders(pages.map(linesOf))) {
+      if (!lines.length) continue;
+      const left = Math.min(...lines.map((l) => l.left));
+      const widest = Math.max(...lines.map((l) => l.right - left));
+      const gaps = lines.slice(1).map((l, i) => lines[i].y - l.y).filter((g) => g > 0).sort((a, b) => a - b);
+      // The usual space between lines. Even double-spaced text is no more than about 2.2 times the text size.
+      const typical = gaps.length ? gaps[Math.floor((gaps.length - 1) / 2)] : Infinity;
+      const step = Math.min(typical, lines[0].height * 2.2);
+
+      lines.forEach((line, i) => {
+        const isList = LIST_ITEM.test(line.text);
+        const text = line.text.replace(BULLET, "- ");
+        const before = lines[i - 1];
+        let starts;
+        if (!current) starts = true;
+        else if (!before) {
+          // The first line of a page carries on a paragraph that stopped mid-sentence.
+          starts = ENDS_SENTENCE.test(current.text) || !/^\p{Ll}/u.test(text);
+        } else {
+          const gap = before.y - line.y;
+          const shortBefore = before.right - left < widest * 0.75;
+          const indented = line.left - left > line.height;
+          starts =
+            isList || gap > step * 1.4 || gap < 0 || (ENDS_SENTENCE.test(before.text) && (shortBefore || indented));
+        }
+        if (starts) {
+          current = { text, isList };
+          paragraphs.push(current);
+        } else current.text = joinLines(current.text, text);
+      });
+    }
+    return paragraphs
+      .map(({ text, isList }, i) => (i === 0 ? "" : isList && paragraphs[i - 1].isList ? "\n" : "\n\n") + text.trim())
+      .join("");
+  }
+
+  // Loads PDF.js and returns the text pieces of every page. It can't load from a page opened as a file.
+  async function browserLoadPdf(bytes) {
+    const base = typeof document !== "undefined" ? document.baseURI : "";
+    let pdfjs;
+    try {
+      pdfjs = await import(new URL("vendor/pdfjs/pdf.min.mjs", base).href);
+    } catch {
+      const fromFile = typeof location !== "undefined" && location.protocol === "file:";
+      throw new ReadError(fromFile ? PDF.fromFile : PDF.noReader);
+    }
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL("vendor/pdfjs/pdf.worker.min.mjs", base).href;
+    // Only the text is needed, so fonts and scripts in the file are never used.
+    const task = pdfjs.getDocument({ data: bytes, isEvalSupported: false, disableFontFace: true, enableXfa: false });
+    try {
+      const pdf = await task.promise;
+      const pages = [];
+      for (let number = 1; number <= pdf.numPages; number++) {
+        const page = await pdf.getPage(number);
+        const { items } = await page.getTextContent();
+        pages.push(
+          items
+            .filter((item) => "str" in item)
+            .map((item) => ({
+              str: item.str,
+              x: item.transform[4],
+              y: item.transform[5],
+              width: item.width,
+              height: item.height || Math.abs(item.transform[3]),
+              hasEOL: item.hasEOL,
+            }))
+        );
+        page.cleanup();
+      }
+      return pages;
+    } finally {
+      // Stops the background worker that PDF.js reads the file in.
+      task.destroy();
+    }
+  }
+
+  async function readPdf(bytes, loadPdf) {
+    if (!new TextDecoder("latin1").decode(bytes.subarray(0, 1024)).includes("%PDF-")) throw new ReadError(PDF.notPdf);
+    let pages;
+    try {
+      pages = await loadPdf(bytes);
+    } catch (error) {
+      if (error instanceof ReadError) throw error;
+      if (error && error.name === "PasswordException") throw new ReadError(PDF.password);
+      // Kept in the console, so a bug here can be told apart from a damaged file.
+      if (typeof console !== "undefined") console.warn("PDF could not be read:", error);
+      throw new ReadError(PDF.damaged);
+    }
+    const text = pdfPagesToText(pages);
+    if (!text.trim()) throw new ReadError(PDF.scan);
+    return text;
+  }
+
   // ---------- plain text ----------
 
   function readText(bytes) {
@@ -152,22 +310,21 @@ const DocReader = (() => {
 
   // ---------- choosing how to read a file ----------
 
-  async function readDocument(fileName, bytes, inflate = browserInflate) {
+  async function readDocument(fileName, bytes, inflate = browserInflate, loadPdf = browserLoadPdf) {
     const type = (fileName.match(/\.([^.]+)$/) || ["", ""])[1].toLowerCase();
     let text;
     if (type === "docx") text = await readDocx(bytes, inflate);
     else if (type === "txt" || type === "md") text = readText(bytes);
-    else if (type === "pdf") {
-      throw new ReadError("PDFs can't be added. Copy and paste the text, or add the original .docx file.");
-    } else if (type === "doc") {
+    else if (type === "pdf") text = await readPdf(bytes, loadPdf);
+    else if (type === "doc") {
       throw new ReadError("Old .doc files can't be added. Open it in Word, save it as .docx and add that instead.");
-    } else throw new ReadError("This file type can't be added. Choose a .docx, .txt or .md file.");
+    } else throw new ReadError("This file type can't be added. Choose a .docx, .pdf, .txt or .md file.");
 
     if (!text.trim()) throw new ReadError("There's no text in this file. If it's a scan or a picture, it can't be read.");
     return text;
   }
 
-  return { readDocument, documentXmlToText, ReadError };
+  return { readDocument, documentXmlToText, pdfPagesToText, ReadError };
 })();
 
 if (typeof module !== "undefined") module.exports = DocReader;

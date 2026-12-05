@@ -498,6 +498,35 @@ test("each listed sentence knows where it is and its first highlight", () => {
   assert.equal(spot.first.text, "delve");
 });
 
+// ---------- writing stats ----------
+
+test("counts sentences and works out the average sentence length", () => {
+  const stats = Detector.stats("I like it. You like it too.", []);
+  assert.equal(stats.words, 7);
+  assert.equal(stats.sentences, 2);
+  assert.equal(stats.averageSentence, 3.5);
+});
+
+test("counts syllables close enough for a reading level", () => {
+  assert.deepEqual(["the", "cat", "reading", "table", "make", "beautiful", "education"].map(Detector.syllables), [1, 1, 2, 2, 1, 3, 4]);
+});
+
+test("short plain sentences have a low reading level, and it never goes below 1", () => {
+  assert.equal(Detector.stats("The cat sat on the mat. The dog ran to the van.", []).grade, 1);
+});
+
+test("long formal sentences have a high reading level", () => {
+  const text =
+    "Organizational transformation necessitates comprehensive evaluation of institutional capabilities, " +
+    "particularly regarding technological infrastructure and administrative responsibilities.";
+  assert.ok(Detector.stats(text, []).grade >= 16, `grade ${Detector.stats(text, []).grade}`);
+});
+
+test("quoted text isn't counted, and an empty text has no reading level", () => {
+  assert.equal(Detector.stats('She said "this is a long quoted sentence here." We left.', []).words, 4);
+  assert.equal(Detector.stats("   ", []).grade, null);
+});
+
 // ---------- total score and verdict ----------
 
 test("the total is the rounded sum of the signal points", () => {

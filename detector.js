@@ -528,6 +528,30 @@ const Detector = (() => {
     }));
   }
 
+  // ---------- writing stats ----------
+
+  // Close enough for a reading level: each run of vowels is a syllable, and a silent "e" isn't.
+  function syllables(word) {
+    const letters = word.toLowerCase().replace(/[^a-z]/g, "");
+    if (!letters) return 0;
+    if (letters.length <= 3) return 1;
+    const trimmed = letters.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, "").replace(/^y/, "");
+    return Math.max(1, (trimmed.match(/[aeiouy]+/g) || []).length);
+  }
+
+  // Sentence count, average sentence length and the Flesch-Kincaid grade, a common reading level.
+  // These are for information. They don't change the score.
+  function stats(text, abbreviations = []) {
+    const masked = maskIgnored(text);
+    const words = masked.match(WORD) || [];
+    const sentences = splitSentences(masked, abbreviations).length;
+    if (!words.length) return { words: 0, sentences: 0, averageSentence: 0, grade: null };
+    const perSentence = words.length / Math.max(1, sentences);
+    const perWord = words.reduce((sum, word) => sum + syllables(word), 0) / words.length;
+    const grade = 0.39 * perSentence + 11.8 * perWord - 15.59;
+    return { words: words.length, sentences, averageSentence: round1(perSentence), grade: clamp(Math.round(grade), 1, 18) };
+  }
+
   // The sentences with the most highlights, so you know where to start. Each needs two or more.
   // Ties stay in reading order.
   function hotSpots(text, matches, abbreviations = [], limit = 3) {
@@ -541,7 +565,9 @@ const Detector = (() => {
       .slice(0, limit);
   }
 
-  return { analyze, buildSegments, compare, countWords, hotSpots, maskIgnored, splitSentences, standardDeviation, verdictFor };
+  return {
+    analyze, buildSegments, compare, countWords, hotSpots, maskIgnored, splitSentences, standardDeviation, stats, syllables, verdictFor,
+  };
 })();
 
 if (typeof module !== "undefined") module.exports = Detector;

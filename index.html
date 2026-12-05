@@ -34,7 +34,7 @@
 
     <section class="sheet" aria-label="Your text">
       <div id="toolbar" class="toolbar">
-        <input type="file" id="file" accept=".docx,.txt,.md" hidden>
+        <input type="file" id="file" accept=".docx,.pdf,.txt,.md" hidden>
         <button type="button" id="paste" class="quiet">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 2.5h5v3h-5zM7.5 4H4.5v14h11V4h-3M7.5 10h5M7.5 13.5h5"/></svg>
           Paste
@@ -59,7 +59,7 @@
       </div>
 
       <textarea id="input" class="page" spellcheck="true" aria-label="Your text"
-        placeholder="Paste your essay, cover letter or assignment here, or add a .docx, .txt or .md file. You can also drag a file onto this page."></textarea>
+        placeholder="Paste your essay, cover letter or assignment here, or add a .docx, .pdf, .txt or .md file. You can also drag a file onto this page."></textarea>
       <div id="output" class="page" tabindex="0" role="region" aria-label="Your text with highlights" hidden></div>
 
       <p id="hint" class="hint" hidden></p>
@@ -95,6 +95,7 @@
         <div aria-live="polite">
           <p id="verdict" class="verdict"></p>
           <p class="score">AI-likeness: <strong id="score"></strong> out of 100</p>
+          <p id="stats" class="muted stats"></p>
           <p id="change" hidden></p>
           <p id="short" class="warning" hidden>Too short to judge well</p>
           <p id="stale" class="warning" hidden>You've changed the text. Click Check to update the score.</p>

@@ -18,7 +18,8 @@ you still need to cite it. Follow your school's rules on using AI.
 ## Run it
 
 Open the website, or download the files and double-click `index.html`. There's nothing to
-install. You need a browser from 2024 or later. Add `#humanize` or `#paraphrase` to the address to open that tool first.
+install. You need a browser from 2024 or later. Adding PDFs only works on the website, because
+browsers don't let a page opened from a file load the PDF reader. Add `#humanize` or `#paraphrase` to the address to open that tool first.
 
 The site is hosted on Netlify and uses the `main` branch. When a change is pushed there,
 everyone gets it at the same link, usually within a few minutes. They may need to refresh the
@@ -34,9 +35,14 @@ Click **Add file**, or drag a file onto the page. The document's text replaces w
 the box. If you already had text there, click **Undo adding file** to get it back. Your original
 file is never changed or uploaded.
 
-- **Works with:** `.docx`, `.txt` and `.md` files up to 20 MB.
-- **Doesn't work with:** PDFs, old `.doc` files, or files with a password. For a PDF, copy and
-  paste the text. For the others, use Word to save a `.docx` copy without a password.
+- **Works with:** `.docx`, `.pdf`, `.txt` and `.md` files up to 20 MB.
+- **Doesn't work with:** scanned PDFs (pictures of pages), old `.doc` files, or files with a
+  password. For a scan, copy the text from the original document. For the others, use Word to
+  save a copy without a password.
+- **What's read from a PDF:** its text, with lines joined back into paragraphs. Page numbers,
+  and headers and footers that repeat on every page, are left out. Bullets become "- ". PDFs are
+  read with Mozilla's [PDF.js](https://github.com/mozilla/pdf.js), which is only loaded when you
+  add one, and the file never leaves your device.
 - **What's read from a Word file:** its main text, including tables and text boxes. Bullets and
   numbers become "- ". Bold and other formatting are dropped. Headers, footers, footnotes,
   comments, equations and deleted tracked changes are left out.
@@ -56,6 +62,10 @@ file is never changed or uploaded.
    "I hope this helps".
 
 Use the score as a guide, not a target. Keep a flagged word if it's the right one.
+
+Under the score you'll also see how many sentences there are, how long they are on average, and
+a reading level. The reading level is the Flesch-Kincaid grade, which uses sentence length and
+syllables per word, in US school years. It's there for information and doesn't change the score.
 
 The tool names at the top (**Check**, **Humanize** and **Paraphrase**) run that tool on your text
 straight away, even the one that's open.
@@ -200,6 +210,22 @@ GPT-4o, Gemma, Llama, Mistral, Qwen and Yi, plus human news articles and student
 Only 98 human texts were in that fresh set, so the larger check above is the better guide to how
 often people get flagged.
 
+### Ideas from research that didn't make it
+
+Studies of AI writing often point to function words ("the", "of", "which"), how many kinds of
+punctuation are used, lexical diversity, reading level, sentences that start with "This" or
+"These", and a lack of questions. Each was tested on the same writing as above:
+
+- Reading level and lexical diversity separated AI and human writing of the same kind, but added
+  nothing to the score once the other signals were counted. Reading level mostly measures how
+  formal a text is, which is unfair to people who write formally.
+- Punctuation and function words pointed the wrong way for students writing in a second
+  language, so they would have flagged those students more.
+- The rest caught 1 to 7 in 100 more AI texts, but each also flagged more human research
+  abstracts.
+
+So none of them were added. The reading level is shown under the score as information instead.
+
 ## Run the tests
 
 The tests need [Node.js](https://nodejs.org) 18 or later. The page itself doesn't. In this
@@ -218,7 +244,9 @@ node --test
   sentences, so it can't pass just by working on the built-in sample.
 - `check-texts.js` has more AI-style writing, which Check must flag, and human-style writing
   (plain, formal and from a second-language writer), which it must not.
-- `docreader.test.js` tests reading documents and the messages for files it can't read.
+- `docreader.test.js` tests reading documents, including turning PDF text back into paragraphs,
+  and the messages for files it can't read. Reading real PDFs needs a browser, so that part is
+  checked by hand.
 
 ## Files
 
@@ -234,4 +262,5 @@ node --test
 | `ui.js` | The ruler, tooltips and other shared parts |
 | `check-view.js`, `rewrite-view.js` | How each tool shows its results |
 | `app.js` | Runs the page |
+| `vendor/pdfjs/` | Mozilla's PDF.js, which reads PDFs. See the README in that folder |
 | `netlify.toml` | Settings for the website host |

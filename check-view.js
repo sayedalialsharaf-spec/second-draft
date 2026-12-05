@@ -137,6 +137,15 @@ const CheckView = (() => {
     $("spotList").replaceChildren(...items);
   }
 
+  // ---------- writing stats ----------
+
+  // For information only. The reading level is the Flesch-Kincaid grade, in US school years.
+  function drawStats(text) {
+    const { sentences, averageSentence, grade } = Detector.stats(text, RULES.abbreviations);
+    const level = grade === null ? "" : grade >= 13 ? " Reading level: college." : ` Reading level: about grade ${grade}.`;
+    $("stats").textContent = sentences ? `${UI.count(sentences, "sentence")}, ${averageSentence} words long on average.${level}` : "";
+  }
+
   // ---------- panel ----------
 
   function drawPanel(result) {
@@ -186,6 +195,7 @@ const CheckView = (() => {
     shown = { text, matches: result.matches };
     restoreText();
     drawPanel(result);
+    drawStats(text);
     drawSpots(text, result);
   }
 

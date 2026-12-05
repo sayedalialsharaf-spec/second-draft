@@ -162,13 +162,150 @@ test("reads the text encodings Windows Notepad saves", async () => {
   for (const bytes of cases) assert.equal(await read("a.txt", new Uint8Array(bytes)), "cé");
 });
 
+// ---------- PDFs ----------
+
+// A piece of text on a PDF page. y is measured up from the bottom, as in a real PDF.
+const piece = (str, x, y, { width = str.length * 6, height = 12, eol = false } = {}) => ({ str, x, y, width, height, hasEOL: eol });
+// A whole line as one piece, which is how most PDF makers write it.
+const line = (str, y, options = {}) => piece(str, options.x ?? 72, y, { eol: true, ...options });
+const pdfText = (...pages) => DocReader.pdfPagesToText(pages);
+const FULL = 400;
+
+test("joins lines that wrap into one paragraph, and starts a new one after a gap", () => {
+  assert.equal(
+    pdfText([
+      line("The first paragraph starts here and", 700, { width: FULL }),
+      line("carries on to the next line.", 686),
+      line("A second paragraph begins.", 658),
+    ]),
+    "The first paragraph starts here and carries on to the next line.\n\nA second paragraph begins."
+  );
+});
+
+test("a short line that ends a sentence ends the paragraph, even with no gap", () => {
+  assert.equal(
+    pdfText([
+      line("We walked to the station and waited for the", 700, { width: FULL }),
+      line("train, which was late again.", 686),
+      line("Then it rained.", 672),
+    ]),
+    "We walked to the station and waited for the train, which was late again.\n\nThen it rained."
+  );
+});
+
+test("a full line that happens to end with a full stop doesn't end the paragraph", () => {
+  assert.equal(
+    pdfText([
+      line("It was cold, so we went inside and sat by the fire with Dr.", 700, { width: FULL }),
+      line("Patel to get warm.", 686),
+    ]),
+    "It was cold, so we went inside and sat by the fire with Dr. Patel to get warm."
+  );
+});
+
+test("an indented first line starts a new paragraph", () => {
+  assert.equal(
+    pdfText([
+      line("This is the last line of the first paragraph, which ends here.", 700, { width: FULL }),
+      line("A new paragraph starts with an indent.", 686, { x: 108 }),
+    ]),
+    "This is the last line of the first paragraph, which ends here.\n\nA new paragraph starts with an indent."
+  );
+});
+
+test("a word broken with a hyphen at the end of a line is joined back up", () => {
+  assert.equal(pdfText([line("It is a well-", 700, { width: FULL }), line("known fact.", 686)]), "It is a well-known fact.");
+});
+
+test("pieces on the same line are joined, with a space only where there's a gap", () => {
+  assert.equal(
+    pdfText([
+      piece("Hello", 72, 700, { width: 30 }),
+      piece("world", 108, 700, { width: 30, eol: true }),
+      piece("Hel", 72, 686, { width: 18 }),
+      piece("lo", 90, 686, { width: 12 }),
+      piece(" ", 102, 686, { width: 3 }),
+      piece("again", 105, 686, { width: 30, eol: true }),
+    ]),
+    "Hello world Hello again"
+  );
+});
+
+test("empty pieces that only mark the end of a line are handled", () => {
+  assert.equal(
+    pdfText([piece("One line here", 72, 700, { width: FULL }), piece("", 472, 700, { width: 0, eol: true }), line("and the next.", 686)]),
+    "One line here and the next."
+  );
+});
+
+test("page numbers are left out", () => {
+  assert.equal(pdfText([line("Some text.", 700), line("2", 60)], [line("Page 3 of 5", 780), line("More text.", 700)]), "Some text.\n\nMore text.");
+});
+
+test("headers and footers that repeat on every page are left out", () => {
+  const page = (n, body) => [
+    line(`Sam Lee - History essay - ${n} December`, 780),
+    line(body, 700),
+    line(`file:///C:/essay.html ${n}/2`, 30),
+  ];
+  assert.equal(pdfText(page(1, "Page one text."), page(2, "Page two text.")), "Page one text.\n\nPage two text.");
+});
+
+test("a one-page PDF keeps its header", () => {
+  assert.equal(pdfText([line("Sam Lee, History", 780), line("The essay.", 700)]), "Sam Lee, History\n\nThe essay.");
+});
+
+test("a paragraph that runs onto the next page is kept together", () => {
+  assert.equal(
+    pdfText([line("The story carries on and", 100, { width: FULL })], [line("finishes on the next page.", 700)]),
+    "The story carries on and finishes on the next page."
+  );
+});
+
+test("a new page that starts a new sentence starts a new paragraph", () => {
+  assert.equal(pdfText([line("The end of page one.", 100)], [line("Page two starts fresh.", 700)]), "The end of page one.\n\nPage two starts fresh.");
+});
+
+test("bullet points become dashes, one item per line", () => {
+  assert.equal(
+    pdfText([line("Things to bring:", 700), line("• A pen", 686), line("• Some paper", 672)]),
+    "Things to bring:\n\n- A pen\n- Some paper"
+  );
+});
+
+test("a page with no text gives no text", () => {
+  assert.equal(pdfText([], [piece("", 72, 700, { eol: true })]), "");
+});
+
+const readPdf = (bytes, loadPdf) => DocReader.readDocument("essay.pdf", bytes, inflate, loadPdf);
+
+test("opens a PDF and reads its pages in order", async () => {
+  const pages = [[line("Page one.", 700)], [line("Page two.", 700)]];
+  assert.equal(await readPdf(utf8("%PDF-1.7 rest of file"), async () => pages), "Page one.\n\nPage two.");
+});
+
+for (const [name, bytes, loadPdf, message] of [
+  ["a PDF that's only a scan or picture", utf8("%PDF-1.7"), async () => [[]], /scan|picture/],
+  ["a PDF with a password", utf8("%PDF-1.7"), async () => { const e = new Error("x"); e.name = "PasswordException"; throw e; }, /password/],
+  ["a damaged PDF", utf8("%PDF-1.7"), async () => { throw new Error("bad xref"); }, /damaged/],
+  ["a file named .pdf that isn't one", utf8("hello"), async () => [[line("x", 700)]], /doesn't look like a PDF/],
+  ["a PDF when the reader can't load", utf8("%PDF-1.7"), async () => { throw new DocReader.ReadError("PDFs can only be added on the website."); }, /website/],
+]) {
+  test(`explains the problem with ${name}`, async () => {
+    await assert.rejects(readPdf(bytes, loadPdf), (error) => {
+      assert.ok(error instanceof DocReader.ReadError, `unexpected error: ${error}`);
+      assert.match(error.message, message);
+      return true;
+    });
+  });
+}
+
 // ---------- files that can't be read ----------
 
 for (const [name, fileName, bytes, message] of [
-  ["a PDF", "a.pdf", utf8("%PDF-1.7"), /PDF/],
   ["an old Word file", "a.doc", utf8("x"), /\.docx/],
-  ["another file type", "a.png", utf8("x"), /\.docx, \.txt or \.md/],
-  ["a file with no extension", "essay", utf8("x"), /\.docx, \.txt or \.md/],
+  ["another file type", "a.png", utf8("x"), /\.docx, \.pdf, \.txt or \.md/],
+  ["a file with no extension", "essay", utf8("x"), /\.docx, \.pdf, \.txt or \.md/],
   ["a password-protected .docx", "a.docx", new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0, 0]), /password/],
   ["a damaged .docx", "a.docx", utf8("not a zip"), /damaged/],
   ["a cut-off .docx", "a.docx", makeZip({ "word/document.xml": body(para("x")) }).slice(0, 60), /damaged/],
