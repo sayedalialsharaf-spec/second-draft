@@ -9,8 +9,18 @@ const humanizeEdits = (text, options = {}) => Rewriter.humanize(text, makeRewrit
 const humanize = (text, options) => Rewriter.applyEdits(text, humanizeEdits(text, options));
 
 // Every paraphrase edit on, using its first option, so the result doesn't depend on strength.
+// Contractions, which only Strong adds, have their own test.
 const paraphraseEdits = (text) =>
-  Rewriter.paraphrase(text, makeRewrites(), { strength: 3 }).map((edit) => ({ ...edit, choice: 0 }));
+  Rewriter.paraphrase(text, makeRewrites(), { strength: 3 })
+    .filter((edit) => edit.kind !== "contractions")
+    .map((edit) => ({ ...edit, choice: 0 }));
+
+test("only Strong paraphrasing adds contractions", () => {
+  const kinds = (strength) => Rewriter.paraphrase("We do not know.", makeRewrites(), { strength }).map((e) => e.kind);
+  assert.ok(kinds(3).includes("contractions"));
+  assert.ok(!kinds(2).includes("contractions"));
+  assert.ok(!kinds(1).includes("contractions"));
+});
 const paraphrase = (text) => Rewriter.applyEdits(text, paraphraseEdits(text));
 
 function table(name, run, cases) {

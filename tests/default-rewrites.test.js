@@ -130,8 +130,113 @@ test("the paraphraser finds plenty to change in the AI sample", () => {
   assert.ok(edits.length >= 20, `only ${edits.length}`);
 });
 
+// ---------- everyday wording for Paraphrase ----------
+
+// One change per sentence, so the first option is the one used. Medium leaves contractions alone.
+for (const [before, after] of [
+  ["The food was very good.", "The food was excellent."],
+  ["The test was very bad.", "The test was terrible."],
+  ["It was a very big house.", "It was a huge house."],
+  ["She lives in a very small town.", "She lives in a tiny town."],
+  ["I was very tired after work.", "I was exhausted after work."],
+  ["The book was very interesting.", "The book was fascinating."],
+  ["He was very angry with me.", "He was furious with me."],
+  ["They were very happy with it.", "They were delighted with it."],
+  ["It was really cold outside.", "It was truly cold outside."],
+  ["The kids played outside.", "The children played outside."],
+  ["Each kid got a prize.", "Each child got a prize."],
+  ["I decided to stay home.", "I chose to stay home."],
+  ["She realized that it was late.", "She noticed that it was late."],
+  ["It seems to work.", "It appears to work."],
+  ["We talked to the teacher.", "We spoke to the teacher."],
+  ["He came back late.", "He returned late."],
+  ["We kept going until dark.", "We continued until dark."],
+  ["My grades got better this year.", "My grades improved this year."],
+  ["We kept putting off the visit.", "We kept postponing the visit."],
+  ["The match took place in May.", "The match happened in May."],
+  ["She said that it was fine.", "She stated that it was fine."],
+  ["I found that it worked.", "I discovered that it worked."],
+  ["Keep in mind that it closes early.", "Remember that it closes early."],
+  ["I believe it will rain.", "I think it will rain."],
+  ["I am happy to wait.", "I am pleased to wait."],
+  ["She is afraid of dogs.", "She is scared of dogs."],
+  ["I am certain that he left.", "I am sure that he left."],
+  ["I left it at the shop.", "I left it at the store."],
+  ["We watched a movie.", "We watched a film."],
+  ["It is quite hard.", "It is fairly hard."],
+  ["It was totally wrong.", "It was completely wrong."],
+  ["Obviously, it failed.", "Clearly, it failed."],
+  ["Suddenly the lights went out.", "All of a sudden the lights went out."],
+  ["Nowadays most people have a phone.", "These days most people have a phone."],
+  ["Call me right away.", "Call me immediately."],
+  ["I could barely see.", "I could hardly see."],
+  ["It costs a lot more.", "It costs a great deal more."],
+  ["I waited a few minutes.", "I waited several minutes."],
+  ["She is kind of shy.", "She is sort of shy."],
+  ["We had bread as well as milk.", "We had bread along with milk."],
+  ["In the end we won.", "Eventually we won."],
+  ["Luckily, the car was fine.", "Fortunately, the car was fine."],
+  ["Unfortunately, it rained.", "Sadly, it rained."],
+  ["Actually, I was wrong.", "In fact, I was wrong."],
+  ["First, open the box.", "To begin with, open the box."],
+  ["We tried over and over again.", "We tried again and again."],
+  ["It took an appropriate amount of time.", "It took a suitable amount of time."],
+]) {
+  test(`the paraphraser gets this right: ${before}`, () => assert.equal(paraphrased(before, { strength: 2 }), after));
+}
+
+for (const text of [
+  "Good morning, everyone.",
+  "I believe in you.",
+  "Happy birthday to you.",
+  "I'm afraid that we're closed.",
+  "A certain person called.",
+  "There is a chance of rain.",
+  "Prices are subject to change.",
+  "I am tired of waiting.",
+  "It is nice to meet you.",
+  "It is not quite ready.",
+  "We shop online.",
+  "They will film the scene.",
+  "It seems like a good idea.",
+  "We continue to grow.",
+  "We decided on the red one.",
+  "Once is chance, twice is luck.",
+  "Two of the many days were wet.",
+  "As many have said, it works.",
+  "Many of them left.",
+  "I was enjoying it.",
+  "These books helped me relax.",
+  "If it helps, I can stay.",
+  "The final product was good.",
+  "They share common themes.",
+]) {
+  test(`the paraphraser leaves this alone: ${text}`, () => assert.equal(paraphrased(text, { strength: 2 }), text));
+}
+
+test("Strong paraphrasing also uses contractions, and Medium doesn't", () => {
+  assert.equal(paraphrased("We do not know where it is."), "We don't know where it is.");
+  assert.equal(paraphrased("We do not know where it is.", { strength: 2 }), "We do not know where it is.");
+});
+
+test("the paraphraser changes plenty of ordinary writing at every strength", () => {
+  const CHECK = require("./check-texts.js");
+  for (const essay of Object.values(CHECK.human)) {
+    const words = Detector.countWords(essay);
+    const on = (strength) => Rewriter.paraphrase(essay, REWRITES, { abbreviations, strength }).filter((e) => e.choice >= 0).length;
+    assert.ok((on(3) / words) * 100 >= 3, `only ${on(3)} changes at Strong: ${essay.slice(0, 40)}`);
+    assert.ok(on(2) >= 3, `only ${on(2)} changes at Medium: ${essay.slice(0, 40)}`);
+  }
+  // On average, about 1 word in 20 changes at Strong.
+  const rates = Object.values(CHECK.human).map(
+    (essay) => (Rewriter.paraphrase(essay, REWRITES, { abbreviations, strength: 3 }).filter((e) => e.choice >= 0).length / Detector.countWords(essay)) * 100
+  );
+  const average = rates.reduce((a, b) => a + b, 0) / rates.length;
+  assert.ok(average >= 4.5, `average ${average.toFixed(1)} changes per 100 words`);
+});
+
 test("'it is important to' keeps its wording when paraphrasing", () => {
-  assert.equal(paraphrased("It is important to sleep."), "It is important to sleep.");
+  assert.equal(paraphrased("It is important to sleep.", { strength: 2 }), "It is important to sleep.");
 });
 
 // ---------- realistic AI-style writing ----------

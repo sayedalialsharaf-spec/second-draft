@@ -945,6 +945,8 @@ const Rewriter = ((Detector) => {
       [
         ...findWordEdits(doc, lists, grammar, (item) => (item.words.length > 1 ? "phrases" : "words")),
         ...findStarts(doc, lists.starts || {}, lists.needsComma),
+        // Contractions make writing less formal, so only Strong uses them.
+        ...(strength === 3 ? findContractions(doc) : []),
       ],
       text
     );
