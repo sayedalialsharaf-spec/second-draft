@@ -193,6 +193,20 @@ const RULES = {
     "setting the stage for",
     "nestled",
     "despite these challenges",
+
+    // Typical of chatbot advice. None of these turned up in 500 human texts tested.
+    "consult with",
+    "carefully consider",
+    "here are a few",
+    "it's important to keep in mind",
+    "it's also a good idea",
+    "it's always a good idea",
+    "it is generally",
+    "can vary",
+    "may vary",
+    "can be a good",
+    "this can help",
+    "it is recommended",
   ],
 
   // From Wikipedia's "Signs of AI writing". People almost never leave these in their own work.

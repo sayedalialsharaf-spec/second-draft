@@ -79,6 +79,13 @@ test("stock phrases from Wikipedia's list are caught", () => {
   }
 });
 
+test("phrases from chatbot advice are caught", () => {
+  for (const phrase of ["consult with", "carefully consider", "here are a few", "it's important to keep in mind", "it's also a good idea",
+    "it's always a good idea", "it is generally", "can vary", "may vary", "can be a good", "this can help", "it is recommended"]) {
+    assert.deepEqual(found(`x ${phrase} x`, "phrases"), [phrase]);
+  }
+});
+
 test("more overused words from Wikipedia's list are caught", () => {
   for (const word of ["intricacies", "deep dive"]) assert.deepEqual(found(`x ${word} x`, "bannedWords"), [word]);
 });
