@@ -21,6 +21,12 @@ Open the website, or download the files and double-click `index.html`. There's n
 install. You need a browser from 2024 or later. Adding PDFs only works on the website, because
 browsers don't let a page opened from a file load the PDF reader. Add `#humanize` or `#paraphrase` to the address to open that tool first.
 
+**Install it as an app:** on the website, browsers such as Chrome and Edge show an **Install app**
+button at the top. In Safari on an iPhone, tap Share, then Add to Home Screen. Once you've opened
+the website, it also works without a connection, because `sw.js` keeps a copy of the app's own
+files on your device. It always tries the internet first, so updates still arrive. It never stores
+your text.
+
 The site is hosted on Netlify and uses the `main` branch. When a change is pushed there,
 everyone gets it at the same link, usually within a few minutes. They may need to refresh the
 page. Run the tests before you push a change.
@@ -79,7 +85,12 @@ straight away, even the one that's open.
 - **Change several at once:** use the checkboxes to turn each type of change on or off. Open
   **See changes** to list them.
 - **Paraphrase settings:** choose Light, Medium or Strong, or click **Try another version** for
-  different wording. That also resets the changes you've chosen.
+  different wording. That also resets the changes you've chosen. Strong also uses contractions,
+  such as "don't" for "do not". Turn off **Contractions** in the list of changes for a formal essay.
+- **Everyday words:** Paraphrase changes everyday wording too, such as "very good" to
+  "excellent", "kids" to "children" and "luckily" to "fortunately". Words with more than one
+  meaning only change where the meaning is clear, so "happy to help" becomes "pleased to help" but
+  "happy birthday" stays. On real writing, Strong changes about 4 to 7 words in every 100.
 - **Use the result:** **Use this version** replaces your text and checks it. **Undo changes**
   brings your earlier text back. **Copy this version** leaves your text as it is.
 
@@ -89,7 +100,9 @@ mistakes, so read the result before you use it.
 
 ## Saving your work
 
-Your text isn't saved, so copy it when you're done. Your browser will normally warn you if you
+Your text isn't saved, so copy it or click **Save as Word** when you're done. **Save as Word**
+saves what's shown, including a humanized or paraphrased version, as a `.docx` file you can open
+in Word or Google Docs. The file is made on your device. Your browser will normally warn you if you
 close the page before copying your edits, but phone browsers may not. Clearing your text, adding
 a file and using a new version can all be undone, but only the latest one, and only until you
 start typing. Press Ctrl+Enter (Cmd+Enter on a Mac) to run the open tool.
@@ -226,6 +239,21 @@ punctuation are used, lexical diversity, reading level, sentences that start wit
 
 So none of them were added. The reading level is shown under the score as information instead.
 
+### Short chatbot answers
+
+Short answers from a chatbot are the hardest to catch. Phrases from chatbot advice, such as
+"consult with" and "it's always a good idea", raised the share of ChatGPT finance answers scoring
+30 or more from 28% to 38%, and none of them turned up in 500 human texts. They made no difference
+to answers that explain something instead of giving advice. On a fresh set of answers from Reddit's
+"Explain Like I'm Five", Check flagged 31% of answers from the GPT-3.5 family at 30 or more, and 2%
+of 222 human answers (none at 60 or more).
+
+### Accessibility
+
+Every text and background color meets the WCAG contrast standard in light and dark mode, including
+text on each highlight color (the lowest is 5.8 to 1). Every button and field has a name that
+screen readers read out, and you can reach everything with the keyboard.
+
 ## Run the tests
 
 The tests need [Node.js](https://nodejs.org) 18 or later. The page itself doesn't. In this
@@ -244,6 +272,8 @@ node --test
   sentences, so it can't pass just by working on the built-in sample.
 - `check-texts.js` has more AI-style writing, which Check must flag, and human-style writing
   (plain, formal and from a second-language writer), which it must not.
+- `docwriter.test.js` checks that a saved Word file opens again with exactly the same text.
+- `offline.test.js` checks that every file the page loads is kept for offline use.
 - `docreader.test.js` tests reading documents, including turning PDF text back into paragraphs,
   and the messages for files it can't read. Reading real PDFs needs a browser, so that part is
   checked by hand.
@@ -257,6 +287,8 @@ node --test
 | `detector.js` | Scoring |
 | `rewriter.js` | Humanizing and paraphrasing |
 | `docreader.js` | Gets the text out of documents |
+| `docwriter.js` | Makes the Word file for **Save as Word** |
+| `sw.js`, `manifest.webmanifest`, `icons/` | Installing it as an app and using it offline |
 | `samples.js` | The two sample texts |
 | `index.html`, `style.css` | The page and its design |
 | `ui.js` | The ruler, tooltips and other shared parts |

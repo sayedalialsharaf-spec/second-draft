@@ -1,0 +1,14 @@
+{
+  "name": "AI313",
+  "short_name": "AI313",
+  "description": "Check your writing for patterns that sound like AI, make it sound more natural, or say it another way. Free, private and all on your device.",
+  "start_url": "./#check",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#dde6ee",
+  "theme_color": "#dde6ee",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

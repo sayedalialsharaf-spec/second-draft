@@ -136,6 +136,7 @@
     const text = shownText();
     $("count").textContent = UI.count(Detector.countWords(text), "word");
     $("copy").hidden = !text.trim() || (isSample() && !isRewriting());
+    $("save").hidden = $("copy").hidden;
     $("clear").hidden = !input.value;
   }
 
@@ -385,6 +386,8 @@
 
   // ---------- replacing, clearing and copying your text ----------
 
+  let fileBase = null; // The name of the file the text came from, used to name a saved copy.
+
   function replaceText(text, message, undoLabel) {
     beforeReplace = { text: input.value, edits: uncopiedEdits };
     input.value = text;
@@ -455,6 +458,28 @@
     }
   });
 
+  // Saves what's shown as a Word file, made on this device.
+  function saveName() {
+    const base = isSample() ? `${source === "ai" ? "ai" : "human"}-sample` : fileBase || "my-text";
+    const version = isRewriting() && showing === "result" ? `-${tool === "humanize" ? "humanized" : "paraphrased"}` : "";
+    return `${base}${version}.docx`;
+  }
+
+  $("save").addEventListener("click", () => {
+    const text = shownText();
+    const name = saveName();
+    const blob = new Blob([DocWriter.makeDocx(text)], {
+      type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    });
+    const link = element("a", { href: URL.createObjectURL(blob), download: name });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    if (input.value === text) uncopiedEdits = false;
+    showMessage(`Saved ${name}. Look in your downloads.`, { canUndo: !$("undo").hidden });
+  });
+
   input.addEventListener("copy", () => {
     if (input.selectionStart === 0 && input.selectionEnd === input.value.length) uncopiedEdits = false;
   });
@@ -477,6 +502,7 @@
       if (thisFile !== latestFile) return; // Something newer has happened since.
 
       replaceText(text, `Added ${file.name}.`, "Undo adding file");
+      fileBase = file.name.replace(/\.[^.]+$/, "").replace(/[\\/:*?"<>|]+/g, "-") || null;
       input.setSelectionRange(0, 0);
       input.scrollTop = 0;
       $("run").focus({ preventScroll: true });
@@ -567,6 +593,33 @@
     drawTheme();
   });
   prefersDark.addEventListener("change", drawTheme);
+
+  // ---------- installing and working offline ----------
+
+  // Keeps a copy of the app's own files on this device, so it opens without a connection.
+  // That isn't possible when the page is opened straight from a file.
+  if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  }
+
+  // Browsers that can install it as an app say so here. Others, such as Safari, use their own Share menu.
+  let installPrompt = null;
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    installPrompt = event;
+    $("install").hidden = false;
+  });
+  $("install").addEventListener("click", async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    await installPrompt.userChoice.catch(() => null);
+    installPrompt = null;
+    $("install").hidden = true;
+  });
+  window.addEventListener("appinstalled", () => {
+    $("install").hidden = true;
+    showMessage("AI313 is installed. You can open it from your apps, even offline.");
+  });
 
   // ---------- start ----------
 
