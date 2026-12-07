@@ -296,3 +296,8 @@ node --test
 | `app.js` | Runs the page |
 | `vendor/pdfjs/` | Mozilla's PDF.js, which reads PDFs. See the README in that folder |
 | `netlify.toml` | Settings for the website host |
+
+## License
+
+AI313 is open source under the [MIT License](LICENSE). The files in `vendor/pdfjs/` are
+Mozilla's PDF.js and keep their own [Apache License 2.0](http://www.apache.org/licenses/LICENSE-2.0).
