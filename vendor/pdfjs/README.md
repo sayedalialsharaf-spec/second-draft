@@ -10,7 +10,8 @@ the text out of PDFs. It's only loaded when someone adds a PDF.
 | `pdf.worker.min.mjs` | 1,271,915 bytes | HmTIJA5Uc17FkTs3rNUTR0d5nLjGuzd3xwrbwBIy0qo= |
 
 PDF.js is licensed under the [Apache License 2.0](http://www.apache.org/licenses/LICENSE-2.0).
-The license notice is at the top of each file. They haven't been changed.
+A copy of the license is in [LICENSE](LICENSE), from the same npm package, and the notice is
+also at the top of each file. The two `.mjs` files haven't been changed.
 
 ## Updating
 
