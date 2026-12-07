@@ -1,3 +1,9 @@
 # Netlify publishes these files as they are. There's no build step.
 [build]
   publish = "."
+
+# Browsers expect the app manifest to say what it is, so it can be installed as an app.
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"
